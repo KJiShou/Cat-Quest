@@ -10,7 +10,8 @@ public sealed class AccountAggregate
 {
     public string playerId, playerName;
     public int bossStage, power, catLevel;
-    public long totalTasksCompleted, totalFocusMinutes;
+    public long totalTasksCompleted, totalFocusMinutes, totalChestsOpened;
+    public bool hasChestCount;
     // Null IDs mean a legacy publication. Empty IDs mean an explicitly empty slot.
     public string weaponId, bodyId, headId;
     public int weaponLevel, bodyLevel, headLevel;
@@ -56,17 +57,22 @@ public sealed class AccountAggregate
             power = EquipmentRules.Calculate(data).Final.Power,
             totalTasksCompleted = data.history.Where(h => h != null && !h.revoked && !string.IsNullOrEmpty(h.taskId) && !string.IsNullOrEmpty(h.day))
                 .Select(h => (h.taskId, h.day)).Distinct().LongCount(),
-            totalFocusMinutes = (long)Math.Floor(seconds / 60d)
+            totalFocusMinutes = (long)Math.Floor(seconds / 60d),
+            hasChestCount = true,
+            totalChestsOpened = data.lootReceipts?.Where(r => r != null && !string.IsNullOrEmpty(r.id) && (r.count == 1 || r.count == 10))
+                .GroupBy(r => r.id, StringComparer.Ordinal).Sum(group => (long)group.First().count) ?? 0
         };
     }
 
     public bool SameAs(AccountAggregate other) => other != null && playerId == other.playerId && playerName == other.playerName &&
         bossStage == other.bossStage && power == other.power && catLevel == other.catLevel &&
         totalTasksCompleted == other.totalTasksCompleted && totalFocusMinutes == other.totalFocusMinutes &&
+        hasChestCount == other.hasChestCount && totalChestsOpened == other.totalChestsOpened &&
         HasEquipment == other.HasEquipment && weaponId == other.weaponId && bodyId == other.bodyId && headId == other.headId &&
         weaponLevel == other.weaponLevel && bodyLevel == other.bodyLevel && headLevel == other.headLevel;
 
-    public string Summary => $"Stage {bossStage} · {totalTasksCompleted:N0} tasks · {totalFocusMinutes:N0} Focus min · Power {power:N0} · Lv. {catLevel}";
+    public string Summary => $"Stage {bossStage} · {totalTasksCompleted:N0} tasks · {totalFocusMinutes:N0} Focus min · Power {power:N0} · Lv. {catLevel}" +
+        (hasChestCount ? $" · {totalChestsOpened:N0} chests" : "");
     public static AccountAggregate ReadPending(string json)
     {
         if (string.IsNullOrEmpty(json)) return null;

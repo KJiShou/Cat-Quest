@@ -151,7 +151,7 @@ try {
     ['C1 upper-bound control in display name', 'Cat\u009fPlayer']
   ];
   for (const [name, value] of invalidNames) await deniedPayload(name, data => { data.playerName = value; });
-  for (const field of ['bossStage', 'totalTasksCompleted', 'totalFocusMinutes', 'power', 'catLevel']) {
+  for (const field of ['bossStage', 'totalTasksCompleted', 'totalFocusMinutes', 'power', 'catLevel', 'totalChestsOpened']) {
     for (const [name, value] of [['negative', -1], ['fractional', 1.5], ['string', '1'], ['boolean', true], ['null', null]]) {
       await deniedPayload(`${name} ${field}`, data => { data[field] = value; });
     }
@@ -170,16 +170,19 @@ try {
   await testEnv.clearFirestore();
   const players = Array.from({ length: 85 }, (_, i) => ({ ...aggregate(`rank-${String(i).padStart(3, '0')}`),
     bossStage: 1 + i % 7, totalTasksCompleted: (i * 13) % 100, totalFocusMinutes: 84 - i,
-    power: (i % 5) * 100, catLevel: 1 + i % 9 }));
+    power: (i % 5) * 100, catLevel: 1 + i % 9, totalChestsOpened: (i * 7) % 19 }));
+  delete players[0].totalChestsOpened; // Legacy publications still appear in the other rankings.
   for (const player of players) await setDoc(doc(owner(player.playerId), 'leaderboard', player.playerId), player);
-  for (const metric of ['bossStage', 'totalTasksCompleted', 'totalFocusMinutes', 'power']) {
+  const sortedBy = metric => players.filter(player => Object.hasOwn(player, metric))
+    .sort((a,b) => b[metric]-a[metric] || (metric === 'power' ? b.catLevel-a.catLevel : 0) || a.playerId.localeCompare(b.playerId));
+  for (const metric of ['bossStage', 'totalTasksCompleted', 'totalFocusMinutes', 'power', 'totalChestsOpened']) {
     const orders = [orderBy(metric, 'desc'), ...(metric === 'power' ? [orderBy('catLevel', 'desc')] : []), orderBy('playerId', 'asc')];
-    const expected = [...players].sort((a,b) => b[metric]-a[metric] || (metric === 'power' ? b.catLevel-a.catLevel : 0) || a.playerId.localeCompare(b.playerId));
+    const expected = sortedBy(metric);
     await check(`${metric}: independent top 50 and deterministic ties`, async () => {
       const ranked = await assertSucceeds(getDocs(query(collection(db, 'leaderboard'), ...orders, limit(50))));
       assert.deepEqual(ranked.docs.map(d => d.id), expected.slice(0,50).map(d => d.playerId));
     });
-    for (const position of [0, 1, 49, 50, 73, 84]) {
+    for (const position of [0, 1, 49, 50, 73, expected.length - 1]) {
       await check(`${metric}: exact own rank ${position+1}, including outside top 50`, async () => {
         const player = expected[position];
         const cursor = [player[metric], ...(metric === 'power' ? [player.catLevel] : []), player.playerId];
@@ -202,7 +205,7 @@ try {
     for (const contract of contracts) await check(`${contract.kind}: compiled REST contract and shared readTime`, async () => {
       const topBody = JSON.parse(contract.top);
       const metric = topBody.structuredQuery.orderBy[0].field.fieldPath;
-      const expected = [...players].sort((a,b) => b[metric]-a[metric] || (metric === 'power' ? b.catLevel-a.catLevel : 0) || a.playerId.localeCompare(b.playerId));
+      const expected = sortedBy(metric);
       const top = await post(false, topBody);
       assert.deepEqual(top.filter(r => r.document).map(r => r.document.fields.playerId.stringValue), expected.slice(0,50).map(p => p.playerId));
       const readTime = top.at(-1).readTime;

@@ -129,10 +129,10 @@ public static class DemoProfile
     {
         var snapshot = new LeaderboardSnapshot { kind = kind, own = own, success = true };
         snapshot.leaders.AddRange(new[] {
-            Peer("demo-mochi", "Demo Mochi", 35, 9, 21, 260, 2110),
-            Peer("demo-sesame", "Demo Sesame", 28, 6, 5, 380, 1530),
-            Peer("demo-nori", "Demo Nori", 22, 3, 12, 135, 1050),
-            Peer("demo-pixel", "Demo Pixel", 14, 2, 2, 80, 590),
+            Peer("demo-mochi", "Demo Mochi", 35, 9, 21, 260, 2110, 32),
+            Peer("demo-sesame", "Demo Sesame", 28, 6, 5, 380, 1530, 14),
+            Peer("demo-nori", "Demo Nori", 22, 3, 12, 135, 1050, 21),
+            Peer("demo-pixel", "Demo Pixel", 14, 2, 2, 80, 590, 5),
             own
         });
         snapshot.leaders.Sort((a, b) => LeaderboardQuery.Compare(a, b, kind));
@@ -140,10 +140,11 @@ public static class DemoProfile
         return snapshot;
     }
 
-    static AccountAggregate Peer(string id, string name, int level, int stage, long tasks, long focus, int power) =>
+    static AccountAggregate Peer(string id, string name, int level, int stage, long tasks, long focus, int power, long chests) =>
         new AccountAggregate {
             playerId = id, playerName = name, catLevel = level, bossStage = stage,
             totalTasksCompleted = tasks, totalFocusMinutes = focus, power = power,
+            hasChestCount = true, totalChestsOpened = chests,
             weaponId = "boss1-weapon", weaponLevel = 6, bodyId = "boss1-body", bodyLevel = 5,
             headId = "", headLevel = 0
         };

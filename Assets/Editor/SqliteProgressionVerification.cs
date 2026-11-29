@@ -34,6 +34,8 @@ public static class SqliteProgressionVerification
         if (File.Exists(path) || File.Exists(legacy)) throw new InvalidOperationException("Progression verification requires a fresh directory.");
         var fixture = new PlayerData { username = "SQLite progression", experience = 10000, fishCoins = 10000, tickets = 100,
             tagsInitialized = true, equipmentUnlocked = true, tutorial = new TutorialProgress { version = 1, dismissed = true } };
+        fixture.lootReceipts.Add(new LootReceipt { id = "legacy-draw", count = 1, completedUtc = "2026-11-15T04:00:00Z",
+            drops = new[] { new LootDrop { itemId = "chest-weapon_spearsilver" } } });
         PlayerDataStore.Normalize(fixture); fixture.bossProgress.Single(b => b.bossId == 1).wins = 4;
         PlayerDataStore.Normalize(fixture);
         File.WriteAllText(legacy, JsonUtility.ToJson(fixture));
@@ -52,9 +54,15 @@ public static class SqliteProgressionVerification
         {
             var result = await operation; check(result.Succeeded == expected, label + ": old/new acceptance is equal"); await Same(label);
         }
+        async Task ChestCount(SqlitePlayerRepository source, long expected, string label)
+        {
+            var result = await source.QueryAccountAggregateAsync("test-owner", "Research Cat");
+            check(result.Succeeded && result.Value.hasChestCount && result.Value.totalChestsOpened == expected, label);
+        }
         try {
             check((await service.InitializeAsync()).Succeeded, "Progression service initializes isolated migrated data");
             await Same("Initialization");
+            await ChestCount(repository, 1, "Migrated Equipment Chest is counted");
             await Match(old.ClaimEquipment("boss1-weapon"), service.ClaimEquipmentAsync("boss1-weapon"), "Mastery claim before fifth win rejected");
             bool entered = old.BeginBattle(1, 0, out var attempt);
             var newAttempt = await service.BeginBattleAsync(1, 0, attempt?.id);
@@ -88,11 +96,18 @@ public static class SqliteProgressionVerification
                 new[] { typeof(int), typeof(string), typeof(Func<int, int>) }, null);
             Func<int, int> roll = _ => 0;
             var arguments = new object[] { 10, "draw-10", null, roll };
+            await ChestCount(repository, 1, "Boss mastery reward is excluded from opened chest count");
+            repository.FaultPoint = stage => { if (stage == "before-commit") throw new IOException("Injected chest failure"); };
+            var failedDraw = await (Task<OperationResult<LootReceipt>>)newDraw.Invoke(service, new object[] { 10, "draw-10", roll });
+            check(!failedDraw.Succeeded, "Chest failure reported before commit");
+            repository.FaultPoint = null;
+            await ChestCount(repository, 1, "Failed draw did not change the chest count");
             bool oldDrawn = (bool)oldDraw.Invoke(old, arguments);
             var newDrawn = await (Task<OperationResult<LootReceipt>>)newDraw.Invoke(service, new object[] { 10, "draw-10", roll });
-            check(oldDrawn == newDrawn.Succeeded, "Ten-chest acceptance matches"); await Same("Ten-chest debit drops and duplicate compensation");
+            check(oldDrawn && newDrawn.Succeeded, "Ten-chest acceptance matches"); await Same("Ten-chest debit drops and duplicate compensation");
             check((await service.DrawLootAsync(10, "draw-10")).Succeeded, "Duplicate chest request returns its receipt"); await Same("Duplicate chest request does not draw or pay again");
             check(!(await service.DrawLootAsync(1, "draw-10")).Succeeded, "Changed count cannot reuse committed chest request"); await Same("Mismatched chest request leaves state unchanged");
+            await ChestCount(repository, 11, "Ten-draw and duplicate request count exactly ten more chests");
 
             await Match(old.RenamePlayer("  Research Cat  "), service.RenamePlayerAsync("  Research Cat  "), "Rename trim and account display name");
             var settings = old.Settings; settings.soundVolume = .25f; settings.reduceMotion = true;
@@ -155,6 +170,7 @@ public static class SqliteProgressionVerification
                 check((await reopened.InitializeAsync()).Succeeded, "Progression database reopens");
                 var persisted = await reopened.ReadAllForVerificationAsync();
                 check(persisted.Succeeded && JsonUtility.ToJson(persisted.Value) == JsonUtility.ToJson(memory.Data), "All progression results survive reload unchanged");
+                await ChestCount(reopened, 11, "Chest aggregate survives reload");
             } finally { await reopened.CloseAsync(); }
         } finally { repository.FaultPoint = null; await repository.CloseAsync(); }
     }

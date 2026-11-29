@@ -125,7 +125,8 @@ public sealed class AccountController : MonoBehaviour
         // Preference persistence (including server acknowledgement metadata) must
         // not itself schedule another upload. Explicit consent actions own that.
         bool aggregateChanged = kinds == null || kinds.Contains(PlayerRecordKind.Profile) || kinds.Contains(PlayerRecordKind.History)
-            || kinds.Contains(PlayerRecordKind.FocusSessions) || kinds.Contains(PlayerRecordKind.Equipment) || kinds.Contains(PlayerRecordKind.BossProgress);
+            || kinds.Contains(PlayerRecordKind.FocusSessions) || kinds.Contains(PlayerRecordKind.Equipment) || kinds.Contains(PlayerRecordKind.BossProgress)
+            || kinds.Contains(PlayerRecordKind.LootReceipts);
         if (!aggregateChanged) { if(kinds.Contains(PlayerRecordKind.Account)) Notify(); return; }
         int request=++aggregateObservation; var source=service;
         if(source==null||!source.IsReady)return;

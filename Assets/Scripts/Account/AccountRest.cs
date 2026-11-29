@@ -60,6 +60,7 @@ public static class AccountRest
     {
         public Value playerId, playerName, bossStage, totalTasksCompleted, totalFocusMinutes, power, catLevel, updatedAt;
         public Value weaponId, weaponLevel, bodyId, bodyLevel, headId, headLevel;
+        public Value totalChestsOpened;
     }
     [Serializable] public sealed class Document { public string name, updateTime; public Fields fields; }
     [Serializable] sealed class CommitResult { public WriteResult[] writeResults; }
@@ -95,11 +96,12 @@ public static class AccountRest
         string gear = aggregate.HasEquipment ? ",\"weaponId\":" + Text(aggregate.weaponId) + ",\"weaponLevel\":" + Number(aggregate.weaponLevel) +
             ",\"bodyId\":" + Text(aggregate.bodyId) + ",\"bodyLevel\":" + Number(aggregate.bodyLevel) +
             ",\"headId\":" + Text(aggregate.headId) + ",\"headLevel\":" + Number(aggregate.headLevel) : "";
+        string chests = aggregate.hasChestCount ? ",\"totalChestsOpened\":" + Number(aggregate.totalChestsOpened) : "";
         return "{\"writes\":[{\"update\":{\"name\":" + Quote(DocumentPath(project, aggregate.playerId)) + ",\"fields\":{" +
             "\"playerId\":" + Text(aggregate.playerId) + ",\"playerName\":" + Text(aggregate.playerName) +
             ",\"bossStage\":" + Number(aggregate.bossStage) + ",\"totalTasksCompleted\":" + Number(aggregate.totalTasksCompleted) +
             ",\"totalFocusMinutes\":" + Number(aggregate.totalFocusMinutes) + ",\"power\":" + Number(aggregate.power) +
-            ",\"catLevel\":" + Number(aggregate.catLevel) + gear + "}},\"updateTransforms\":[{\"fieldPath\":\"updatedAt\",\"setToServerValue\":\"REQUEST_TIME\"}]," +
+            ",\"catLevel\":" + Number(aggregate.catLevel) + gear + chests + "}},\"updateTransforms\":[{\"fieldPath\":\"updatedAt\",\"setToServerValue\":\"REQUEST_TIME\"}]," +
             "\"currentDocument\":" + (string.IsNullOrEmpty(expectedUpdateTime) ? "{\"exists\":false}" : "{\"updateTime\":" + Quote(expectedUpdateTime) + "}") + "}]}";
     }
     public static string CommitUpdateTime(string body) => Parse<CommitResult>(body)?.writeResults is { Length: > 0 } results ? results[0].updateTime : null;
@@ -115,10 +117,15 @@ public static class AccountRest
             !NumberValue(f.catLevel, out long level) || level < 1 || level > int.MaxValue ||
             !NumberValue(f.totalTasksCompleted, out long tasks) || !NumberValue(f.totalFocusMinutes, out long minutes) ||
             string.IsNullOrEmpty(f.updatedAt?.timestampValue)) return false;
+        bool Present(Value value) => value != null && (!string.IsNullOrEmpty(value.stringValue) || !string.IsNullOrEmpty(value.integerValue)
+            || !string.IsNullOrEmpty(value.timestampValue));
+        bool hasChestCount = Present(f.totalChestsOpened);
+        long chests = 0;
+        if (hasChestCount && !NumberValue(f.totalChestsOpened, out chests)) return false;
         remote = new AccountRemoteSnapshot { exists = true, updateTime = document.updateTime,
             aggregate = new AccountAggregate { playerId = uid, playerName = f.playerName.stringValue, bossStage = (int)stage,
-                power = (int)power, catLevel = (int)level, totalTasksCompleted = tasks, totalFocusMinutes = minutes } };
-        bool Present(Value value) => value != null && (!string.IsNullOrEmpty(value.stringValue) || !string.IsNullOrEmpty(value.integerValue));
+                power = (int)power, catLevel = (int)level, totalTasksCompleted = tasks, totalFocusMinutes = minutes,
+                hasChestCount = hasChestCount, totalChestsOpened = chests } };
         if (Present(f.weaponId) || Present(f.weaponLevel) || Present(f.bodyId) || Present(f.bodyLevel) || Present(f.headId) || Present(f.headLevel))
         {
             bool Slot(Value id, Value number, EquipmentSlot slot, out int itemLevel)

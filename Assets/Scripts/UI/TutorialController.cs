@@ -28,6 +28,8 @@ public sealed class TutorialController : MonoBehaviour
     public Button typingShield;
     public RectTransform pointer;
     LeaderboardPanelUI leaderboard;
+    FocusStatisticsUI focusStatistics;
+    PetWidgetToggle petWidget;
     RectTransform privacyTarget;
     EquipmentPageUI equipmentPage;
     Button observedButton;
@@ -50,8 +52,10 @@ public sealed class TutorialController : MonoBehaviour
     TaskContextMenu taskMenuPreview;
     readonly Vector3[] corners = new Vector3[4];
     // Keep persisted step identities; only their teaching order changes.
-    static readonly int[] TaskPageOrder = { 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 0, 1, 2, 3, 4, 8 };
-    int TaskPagePosition => Array.IndexOf(TaskPageOrder, Mathf.Clamp(progress.taskPageStep, 0, 26));
+    static readonly int[] TaskPageOrder = { 5, 6, 7, 28, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 0, 1, 2, 3, 4, 27, 8 };
+    static readonly int[] FocusOrder = { 0, 1, 2, 3, 4, 5, 7, 8, 6 };
+    int TaskPagePosition => Array.IndexOf(TaskPageOrder, Mathf.Clamp(progress.taskPageStep, 0, 28));
+    int FocusPosition => Array.IndexOf(FocusOrder, Mathf.Clamp(progress.focusStep, 0, 8));
     public bool IsTyping => typing != null;
     public string CurrentTopic => shown;
     public RectTransform CurrentTarget => target;
@@ -65,7 +69,10 @@ public sealed class TutorialController : MonoBehaviour
         progress = service.Tutorial; snapshot = service.TaskSnapshot; taskSnapshotDirty = false;
         service.RecordsChanged += RecordsChanged;
         if(!ReadAlready("reward"))RefreshLatestCompletion();
-        leaderboard = navigation.GetComponentInParent<Canvas>().GetComponentInChildren<LeaderboardPanelUI>(true);
+        var canvas = navigation.GetComponentInParent<Canvas>();
+        leaderboard = canvas.GetComponentInChildren<LeaderboardPanelUI>(true);
+        focusStatistics = canvas.GetComponentInChildren<FocusStatisticsUI>(true);
+        petWidget = canvas.GetComponentInChildren<PetWidgetToggle>(true);
         equipmentPage = navigation.pages[(int)MainMenuPage.CatHome].GetComponentInChildren<EquipmentPageUI>(true);
         privacyTarget = settings.accountPage.GetComponentsInChildren<RectTransform>(true).FirstOrDefault(r => r.name == "Privacy");
         typingShield.onClick.AddListener(CompleteTyping);
@@ -156,7 +163,7 @@ public sealed class TutorialController : MonoBehaviour
         { Read("focus"); Hide(); Show("focus-running", "Your training has started. Switching pages or apps will keep the timer running. Time to focus!", null, "Got it"); noticeUntil = Time.unscaledTime + 6; return; }
         if(Busy()) { Hide(); return; }
         if(helpPanel.activeSelf) return;
-        if(manualTopic != null) { if(!panel.activeSelf) { if(manualTopic == "settings") ShowSettings(); else if(manualTopic == "equipment") ShowEquipment(); else if(manualIndex == 1) ShowFocus(); else if(manualIndex == 3) ShowBoss(); else if(manualIndex == 4) ShowLeaderboard(); else OpenTopic(manualIndex); } return; }
+        if(manualTopic != null) { if(!panel.activeSelf) { if(manualTopic == "settings") ShowSettings(); else if(manualTopic == "equipment") ShowEquipment(); else if(manualTopic == "inbox") ShowInbox(); else if(manualIndex == 1) ShowFocus(); else if(manualIndex == 3) ShowBoss(); else if(manualIndex == 4) ShowLeaderboard(); else OpenTopic(manualIndex); } return; }
         if(shown == "focus-running") return;
         if(shown is "locked" or "error") return;
         if(focus.Phase is FocusPhase.Focusing or FocusPhase.Saving or FocusPhase.Resting
@@ -191,7 +198,7 @@ public sealed class TutorialController : MonoBehaviour
     }
     async void ShowTasks()
     {
-        int step = Mathf.Clamp(progress.taskPageStep, 0, 26);
+        int step = Mathf.Clamp(progress.taskPageStep, 0, 28);
         // An unfinished older guide also gets to useful work before the tab tour.
         // This changes explanation progress only; drafts and saved tasks stay intact.
         if(progress.taskStep < 3 && step != 5 && step != 6) {
@@ -203,12 +210,12 @@ public sealed class TutorialController : MonoBehaviour
             tasks.SelectTab(TaskTab.Today);
         }
 
-        if(step >= 9) { ShowTaskMenuGuide(step); return; }
+        if(step >= 9 && step <= 26) { ShowTaskMenuGuide(step); return; }
         RectTransform anchor; string text;
         switch(step)
         {
             case 0: anchor = tasks.tabButtons[0].transform as RectTransform;
-                text = "Today brings together the tasks scheduled for today. Click Today to see the tasks scheduled for today."; break;
+                text = "Today brings together today's work, including due Daily Tasks and overdue Todo. Click Today to open the list."; break;
             case 1: anchor = tasks.tabButtons[1].transform as RectTransform;
                 text = "Daily Tasks repeat. Complete each day's task only after doing the work. An unfinished daily occurrence becomes Missed at the daily reset. It does not earn completion rewards. Click Daily Tasks to open the list."; break;
             case 2: anchor = tasks.tabButtons[2].transform as RectTransform;
@@ -216,7 +223,7 @@ public sealed class TutorialController : MonoBehaviour
             case 3: anchor = tasks.tabButtons[3].transform as RectTransform;
                 text = "Tags help organize related tasks, such as study or exercise. You can also use these tags to label your Focus sessions once Focus opens at Lv.2. Click Tags to open the list."; break;
             case 4: anchor = tasks.search.transform as RectTransform;
-                text = "Use Search to find a task by name. The filter button beside it can narrow the list further. If a task is missing from your view, check the tab, search and filters."; break;
+                text = "Search looks at task titles, descriptions and tags. Use Filter to narrow by difficulty or tags. Check the current tab, Search and Filter if you cannot find a task."; break;
             case 5: anchor = tasks.TutorialAddTarget;
                 text = progress.taskStep == 3
                     ? "The + button creates a real task. Your task is already saved, so you can continue reviewing the guide without creating another one."
@@ -224,12 +231,16 @@ public sealed class TutorialController : MonoBehaviour
                     : "The + button creates a real task. Choose something small you actually want to do. Click the highlighted + button to open the task name field. This does not save or complete any work."; break;
             case 6:
                 anchor = progress.taskStep == 3 ? tasks.TutorialTaskTarget(progress.taskId) : tasks.TutorialAddTarget;
-                text = progress.taskStep == 3 ? "Your task has been saved. No completion rewards have been granted. Press Continue when you are ready to learn how to mark work complete." : "Write your real task in this field, then press Enter to save it. Continue becomes available after the save succeeds. You can always Skip the guide."; break;
+                text = progress.taskStep == 3 ? "Your task has been saved. No completion rewards have been granted. Press Continue when you are ready to learn how to mark work complete." : "Write your real task and press Enter to save it. During this step, clicking away keeps the draft open. Continue appears after a successful save."; break;
             case 7:
                 anchor = tasks.TutorialCompletionTarget(progress.taskId);
                 text = anchor ? "This checkbox marks the task complete. Use it only after you have actually done the work. The tutorial will not tick it for you. Real completion earns rewards within the daily allowance." : "Your saved task is outside this view or was removed. Find it using its tab, Search or filters after the guide. Only mark a task complete after doing the work."; break;
+            case 27: anchor = tasks.calendar ? tasks.calendar.calendarMode.transform as RectTransform : null;
+                text = "Switch to Calendar to browse tasks by date, or use No Date for unscheduled Todo. Select a day to see its tasks or add one for that date. Future Daily entries are previews."; break;
+            case 28: anchor = tasks.TutorialAddTarget;
+                text = "Outside this guide, Enter or the save icon saves the quick title. Clicking away also saves a nonempty title. Right-click the input to apply difficulty, date or tags to the draft, or choose Edit info for the full form."; break;
             default: anchor = tasks.tabButtons[4].transform as RectTransform;
-                text = "History keeps your completed work. Even when the reward allowance is used up, valid completion is still recorded. Click History to see the record. Focus opens at Lv.2."; break;
+                text = "History keeps completed work, even at the reward cap. Eligible entries offer Undo. Completing the restored task again does not pay twice. Click History to see your records."; break;
         }
         Show("task-page-" + step + (step == 6 && progress.taskStep == 3 ? "-saved" : ""), text, anchor, "Continue");
         next.interactable = !RequiresTargetClick() && (step != 6 || progress.taskStep == 3);
@@ -297,7 +308,7 @@ public sealed class TutorialController : MonoBehaviour
     void ShowFocus()
     {
         if(!service.CanAccess(ProgressionFeature.Focus)) { Show("focus-locked", "Focus unlocks at Lv.2. Complete real tasks to grow your cat. Once open, I will walk you through the timer, one step at a time.", null, "Continue"); return; }
-        int step = Mathf.Clamp(progress.focusStep, 0, 6);
+        int step = FocusOrder[FocusPosition];
         RectTransform anchor;
         string text;
         switch(step)
@@ -319,7 +330,13 @@ public sealed class TutorialController : MonoBehaviour
                 text = "Use tags to label what you are working on and review your Focus time later. Tags are optional. Focus never marks a task complete for you. Press Continue when you are ready."; break;
             case 5:
                 anchor = focusPage.start.transform as RectTransform;
-                text = "Each session earns one Ticket per full 25 minutes, within the daily limit. Short sessions do not combine for Tickets. End Early saves earned rewards and adds to your daily Focus goal. Pomodoro Cancel and interruptions give no rewards."; break;
+                text = "End Focus saves earned time and rewards, including progress toward the daily Focus goal. Each session earns one Ticket per full 25 minutes, up to the daily cap. Cancelling or interrupting gives no rewards."; break;
+            case 7:
+                anchor = focusStatistics && focusStatistics.open ? focusStatistics.open.transform as RectTransform : null;
+                text = "Open Insights to review saved Focus time by day, week, month or year. Select a tag to see time spent on that activity, or choose All Tags for the full view."; break;
+            case 8:
+                anchor = petWidget ? petWidget.transform.parent as RectTransform : null;
+                text = "On Windows, turn on Pet Widget in the header to keep the timer visible while you work in another app. You can pin, move or resize the window. Closing it keeps Focus running in Cat Quest."; break;
             default:
                 anchor = focusPage.start.transform as RectTransform;
                 text = "You are ready. Click Start Focus in the highlighted area to begin. Switching pages or apps will keep it running. Skip this guide if you are not ready to start."; break;
@@ -328,7 +345,7 @@ public sealed class TutorialController : MonoBehaviour
     }
     void ShowEquipment()
     {
-        if(!service.EquipmentUnlocked) { Show("equipment-locked", "Claim a completed Daily Reward goal on the Dashboard to unlock equipment management. Equipment comes from Boss mastery, not from opening this guide. Keep completing real tasks and Focus sessions to grow your cat.", null, "Continue"); return; }
+        if(!service.EquipmentUnlocked) { Show("equipment-locked", "Claim a completed Daily Reward on the Dashboard to unlock equipment management. Opening a chest in Cat Home's Shop also unlocks it. A chest costs one Boss Ticket.", null, "Continue"); return; }
         if(navigation.CurrentPage != MainMenuPage.CatHome) {
             Show("equipment-open", "Equipment management is open! Cat Home is where you review, equip and upgrade your gear. Press Continue to visit it. I will explain each part without spending your Fish Coins or changing your equipment.", navigation.buttons[(int)MainMenuPage.CatHome].transform as RectTransform, "Continue"); return;
         }
@@ -336,7 +353,7 @@ public sealed class TutorialController : MonoBehaviour
         RectTransform anchor; string text;
         switch(step) {
             case 0: anchor = equipmentPage.TutorialBackpack;
-                text = "This Backpack holds your collected equipment. An empty Backpack is normal at first. Each normal Boss has fixed mastery rewards: 5 wins unlock the Weapon, 10 wins the Body Armour, and 15 wins the Head Accessory. Claim each earned piece in the stage selector."; break;
+                text = "Your Backpack starts empty. You can challenge Bosses from Lv.5. Each normal Boss unlocks its Weapon at 5 wins, Body Armour at 10 and Head Accessory at 15. Claim each piece in the stage selector."; break;
             case 1: anchor = equipmentPage.TutorialSlots;
                 text = "Your cat has three equipment slots. A Weapon improves ATK, Body Armour improves DEF, and a Head Accessory improves attack speed. You can wear one item in each slot. Empty slots mean you have not equipped an item there yet."; break;
             case 2: anchor = equipmentPage.TutorialFilters;
@@ -344,11 +361,11 @@ public sealed class TutorialController : MonoBehaviour
             case 3: anchor = equipmentPage.TutorialBackpack;
                 text = "After this guide, select an owned item to inspect its stats and set information. Equip puts it in its matching slot, replacing the item worn there. Unequip returns it to the Backpack; it does not delete the item."; break;
             case 4: anchor = equipmentPage.TutorialBackpack;
-                text = "An item's details show its current effect, next-level effect and upgrade cost in Fish Coins. Upgrading improves that item, but its level cannot exceed your Cat Level. Earn EXP from real work to raise that limit, and check the cost before confirming."; break;
+                text = "In an owned item's details, select Upgrade and choose a target level. The popup shows the total Fish Coin cost before confirmation. Your Cat Level and available Fish Coins limit how far you can upgrade."; break;
             case 5: anchor = equipmentPage.TutorialAutoSelect;
-                text = "Auto Select compares combinations of your owned gear and equips the one with the highest calculated Power. It does not buy or upgrade anything. Use it after the guide for a quick loadout, or choose your own items individually."; break;
+                text = "Auto Select equips the loadout expected to perform best against your current target Boss. It considers abilities and set bonuses, so the chosen gear can show lower Power. It spends no currency."; break;
             default: anchor = equipmentPage.TutorialSlots;
-                text = "Equipped pieces from the same Boss set contribute to its set bonuses. Review the set information when choosing gear. You are ready to explore! If your Backpack is empty, keep growing your cat and claim earned Boss mastery rewards when available."; break;
+                text = "Wear two or three pieces from the same Boss set to activate its bonuses. For more gear, open Shop in Cat Home. One chest draw costs one Boss Ticket. The information button shows the odds and duplicate rewards."; break;
         }
         Show("equipment-step-" + step, text, anchor, "Continue");
     }
@@ -361,7 +378,7 @@ public sealed class TutorialController : MonoBehaviour
         switch(step)
         {
             case 0: anchor = bossPage.bossTitle.transform as RectTransform;
-                text = "This is your selected Boss. Battles put your cat's earned progress to use. You choose when to challenge. This guide will not start a battle for you."; break;
+                text = "This is your selected Boss. Earn Boss Tickets from Focus and daily missions, or use the plus next to the ticket balance to trade 100 Fish Coins per Ticket. Tickets also pay for chest draws in Cat Home."; break;
             case 1: anchor = bossPage.catHealth;
                 text = "Your cat's level and equipped gear affect its battle stats. Watch its health during combat. Weapon, Body and Head equipment improve ATK, DEF and attack speed respectively."; break;
             case 2: anchor = bossPage.stageButton.transform as RectTransform;
@@ -386,8 +403,8 @@ public sealed class TutorialController : MonoBehaviour
         transform.SetAsLastSibling();
         int step = Mathf.Clamp(progress.leaderboardStep, 0, 2);
         RectTransform anchor = step == 0 ? (RectTransform)settings.playerName.transform : step == 1 ? (RectTransform)settings.upload.transform : privacyTarget;
-        string text = step == 0 ? "This is your leaderboard display name. Choose the public name you want other players to see, then use the existing Save button when you decide to change it. This guide will not edit or save your name."
-            : step == 1 ? "This switch controls optional statistics uploads. You decide whether to share. The guide will leave its current setting unchanged and will not sign you in. Press Continue to learn what can be shared."
+        string text = step == 0 ? "Choose your public name and sign in with Google to see five rankings. Chests Opened counts Equipment Chests from the Cat Home Shop. Ten draws count as ten."
+            : step == 1 ? "Turn on statistics sharing here to publish your results. You can browse without sharing. Turning sharing off stops uploads and requests removal of your listing."
             : "Your chosen display name, game totals and equipped gear are shared. Private tasks, schedules, tags and detailed history stay on this computer. Continue closes this explanation without changing your privacy choices.";
         Show("leaderboard-step-" + step, text, anchor, "Continue");
     }
@@ -410,10 +427,18 @@ public sealed class TutorialController : MonoBehaviour
             return;
         }
         if(index == 1) { if(!await Save(p => p.focusStep = 0)) return; if(service.CanAccess(ProgressionFeature.Focus) && !navigation.ShowPage(MainMenuPage.Focus)) { manualTopic = null; return; } ShowFocus(); }
-        else if(index == 2) Show("help-rewards", "Complete real tasks to earn EXP and Fish Coins within daily allowances. Completed work is recorded even at the cap. Claim completed Daily Reward goals separately. The first claim opens equipment management.", null, "Close");
+        else if(index == 2) ShowRewards();
         else if(index == 3) { if(!await Save(p => p.bossStep = 0)) return; if(service.CanAccess(ProgressionFeature.Boss) && !navigation.ShowPage(MainMenuPage.Boss)) { manualTopic = null; return; } ShowBoss(); }
         else if(index == 5) { manualTopic = "settings"; settingsStep = 0; ShowSettings(); }
         else { if(!await Save(p => p.leaderboardStep = 0)) return; if(service.CanAccess(ProgressionFeature.Leaderboard) && !navigation.ShowPage(MainMenuPage.Leaderboard)) { manualTopic = null; return; } ShowLeaderboard(); }
+    }
+    void ShowRewards()
+    {
+        Show("help-rewards", "On Dashboard, claim one Boss Ticket after one task, then three more after three distinct task occurrences. The 25-minute Focus goal has its own claim. Your first Daily Reward claim opens equipment management.", null, "Continue");
+    }
+    void ShowInbox()
+    {
+        Show("help-inbox", "Open the mailbox in the header to read announcements and claim gifts. You can delete a letter from the list or its details. Deleting a letter also removes its unclaimed gift.", null, "Continue");
     }
     void ShowSettings()
     {
@@ -425,13 +450,13 @@ public sealed class TutorialController : MonoBehaviour
         switch(settingsStep)
         {
             case 0: anchor = settings.notifications.transform.parent as RectTransform;
-                text = "Focus notifications let you know when Focus or Rest finishes. This switch controls those reminders. The guide leaves your current choice unchanged."; break;
+                text = "Notification controls Windows reminders when Focus or Rest finishes. Preload pet at startup gets the widget ready in the background on your next launch."; break;
             case 1: anchor = settings.sound.transform.parent as RectTransform;
-                text = "Sound controls effects and feedback volume. Move this slider when you want louder or quieter sounds. Zero mutes sound effects."; break;
+                text = "Sound controls effects, feedback and mentor dialogue. Use the slider to set the volume, or click the sound icon to mute or unmute."; break;
             case 2: anchor = settings.music.transform.parent as RectTransform;
-                text = "Music has its own volume control. You can keep background music quiet or mute it while leaving sound effects on."; break;
+                text = "Music has its own volume and mute controls. Enable Pause music when unfocused to silence background music while you use another app."; break;
             case 3: anchor = settings.dashboardRankings[0].transform.parent as RectTransform;
-                text = "Choose the ranking shown on your Dashboard: Boss Stage, Tasks Completed, Focus Minutes or Power. This choice does not enable statistics uploads."; break;
+                text = "Choose which ranking appears on your Dashboard. Pick Chests Opened to show the Equipment Chest ranking. Sharing is managed separately in Account."; break;
             case 4: anchor = settings.defaultTaskTabs[0].transform.parent as RectTransform;
                 text = "Choose the starting Tasks tab for each launch: Today, Daily Tasks or Todo. Later visits keep your current tab, search, filters and scroll position."; break;
             case 5: anchor = settings.showDashboardTasks.transform.parent.parent as RectTransform;
@@ -440,8 +465,10 @@ public sealed class TutorialController : MonoBehaviour
                 text = "Manage tags opens your tag collection. Add tags, rename them and choose their colours here. Tasks and Focus use those same tag colours."; break;
             case 7: anchor = settings.accountButton.transform as RectTransform;
                 text = "Account manages your display name, sign-in and optional leaderboard uploads. Sharing is your choice. Your private tasks and detailed history stay local."; break;
-            default: anchor = settings.aiButton.transform as RectTransform;
-                text = "AI opens your chat connection settings. You can create and complete tasks without an AI connection. Continue to finish and return to Settings."; break;
+            case 8: anchor = settings.aiButton.transform as RectTransform;
+                text = "Connect ChatGPT in AI to use Chat. Review and confirm suggested tasks or edits, and choose the difficulty yourself. Manual Tasks work offline."; break;
+            default: anchor = settings.exportBackup.transform as RectTransform;
+                text = "Export saves a JSON backup. Import asks before replacing local progress and keeps a recovery copy. Finish active sessions before importing."; break;
         }
         Show("help-settings-" + settingsStep, text, anchor, "Continue");
     }
@@ -452,8 +479,9 @@ public sealed class TutorialController : MonoBehaviour
     }
     bool CanGoBack => progress != null && shown != null && (
         (manualTopic == "settings" && settingsStep > 0)
+        || shown == "help-inbox"
         || (shown.StartsWith("task-page-") && TaskPagePosition > 0)
-        || (shown.StartsWith("focus-step-") && progress.focusStep > 0)
+        || (shown.StartsWith("focus-step-") && FocusPosition > 0)
         || (shown.StartsWith("equipment-step-") && progress.equipmentStep > 0)
         || (shown.StartsWith("boss-step-") && progress.bossStep > 0)
         || (shown.StartsWith("leaderboard-step-") && progress.leaderboardStep > 0));
@@ -462,12 +490,14 @@ public sealed class TutorialController : MonoBehaviour
         if(!panel.activeSelf || !CanGoBack) return;
         // Rewind explanation progress only; keep real tasks, sessions and rewards committed.
         if(manualTopic == "settings") { settingsStep--; Hide(); ShowSettings(); return; }
+        if(shown == "help-inbox") { manualTopic = "help"; Hide(); ShowRewards(); return; }
         Action show;
         if(shown.StartsWith("task-page-")) {
             int previous = TaskPageOrder[TaskPagePosition - 1];
             if(!await Save(p => p.taskPageStep = previous)) return; show = ShowTasks;
         } else if(shown.StartsWith("focus-step-")) {
-            if(!await Save(p => p.focusStep--)) return; show = ShowFocus;
+            int previous = FocusOrder[FocusPosition - 1];
+            if(!await Save(p => p.focusStep = previous)) return; show = ShowFocus;
         } else if(shown.StartsWith("equipment-step-")) {
             if(!await Save(p => p.equipmentStep--)) return; show = ShowEquipment;
         } else if(shown.StartsWith("boss-step-")) {
@@ -483,11 +513,14 @@ public sealed class TutorialController : MonoBehaviour
         if(typing != null) { CompleteTyping(); return; }
         if(RequiresTargetClick() && !advancingFromTarget) return;
         if(manualTopic == "settings") {
-            if(settingsStep < 8) { settingsStep++; ShowSettings(); }
+            if(settingsStep < 9) { settingsStep++; ShowSettings(); }
             else FinishSettingsGuide();
             return;
         }
         if(shown == "help-rewards") {
+            manualTopic = "inbox"; ShowInbox(); return;
+        }
+        if(shown == "help-inbox") {
             if(!await Save(p => p.equipmentStep = 0)) return;
             manualTopic = "equipment"; Hide(); ShowEquipment(); return;
         }
@@ -502,7 +535,8 @@ public sealed class TutorialController : MonoBehaviour
         }
         if(shown != null && shown.StartsWith("focus-step-"))
         {
-            if(progress.focusStep < 6) { if(!await Save(p => p.focusStep++)) return; Hide(); ShowFocus(); }
+            int position = FocusPosition;
+            if(position < FocusOrder.Length - 1) { if(!await Save(p => p.focusStep = FocusOrder[position + 1])) return; Hide(); ShowFocus(); }
             else { if(!await Save(p => { if(!p.read.Contains("focus")) p.read.Add("focus"); })) return; manualTopic = null; Hide(); }
             return;
         }
@@ -545,7 +579,7 @@ public sealed class TutorialController : MonoBehaviour
         Hide(); pollAt = Time.unscaledTime + .5f;
     }
     public async void Skip() { if(await Save(p => p.dismissed = true)) { if(ownsSettings) { FinishSettingsGuide(); return; } snoozed = true; manualTopic = null; Hide(); } }
-    void LockedNotice(string message) { if(!Busy()) Show("locked", message + ". Complete tasks to grow your cat. You can read the guide in Settings > Help.", null, "Got it"); }
+    void LockedNotice(string message) { if(!Busy()) Show("locked", message + ". Complete tasks to grow your cat. You can read the guide in Settings > Tutorial.", null, "Got it"); }
     void Show(string key, string text, RectTransform anchor, string button, bool welcome = false)
     {
         if(tasks && key.StartsWith("task-page-")) tasks.TutorialOwnsInput = true;

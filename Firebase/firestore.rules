@@ -20,7 +20,7 @@ service cloud.firestore {
       function validAggregate() {
         let d = request.resource.data;
         return d.keys().hasAll(['playerId', 'playerName', 'bossStage', 'totalTasksCompleted', 'totalFocusMinutes', 'power', 'catLevel', 'updatedAt'])
-          && d.keys().hasOnly(['playerId', 'playerName', 'bossStage', 'totalTasksCompleted', 'totalFocusMinutes', 'power', 'catLevel', 'updatedAt', 'weaponId', 'weaponLevel', 'bodyId', 'bodyLevel', 'headId', 'headLevel'])
+          && d.keys().hasOnly(['playerId', 'playerName', 'bossStage', 'totalTasksCompleted', 'totalFocusMinutes', 'power', 'catLevel', 'updatedAt', 'weaponId', 'weaponLevel', 'bodyId', 'bodyLevel', 'headId', 'headLevel', 'totalChestsOpened'])
           && d.playerId is string && d.playerId == uid
           && d.playerName is string && d.playerName.size() >= 1 && d.playerName.size() <= 20
           && d.playerName.matches('^[^<>\\x00-\\x1F\\x7F-\\x9F]+$')
@@ -29,6 +29,7 @@ service cloud.firestore {
           && d.bossStage is int && d.bossStage >= 1 && d.bossStage <= 2147483647
           && d.totalTasksCompleted is int && d.totalTasksCompleted >= 0
           && d.totalFocusMinutes is int && d.totalFocusMinutes >= 0
+          && (!('totalChestsOpened' in d) || (d.totalChestsOpened is int && d.totalChestsOpened >= 0))
           && d.power is int && d.power >= 0 && d.power <= 2147483647
           && d.catLevel is int && d.catLevel >= 1 && d.catLevel <= 2147483647
           && validEquipment(d)

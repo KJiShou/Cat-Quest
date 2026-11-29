@@ -99,7 +99,8 @@ public sealed class AccountBuildSmoke : MonoBehaviour
             var snapshot = new LeaderboardSnapshot { kind = kind, success = true, message = "Local UI test fixtures", readTime = DateTime.UtcNow.ToString("O") };
             for (int i = 0; i < 4; i++) snapshot.leaders.Add(new AccountAggregate {
                 playerId = "preview-" + i, playerName = i == 1 ? "Preview Player" : "Preview Cat " + (i + 1),
-                bossStage = 7 - i, totalTasksCompleted = 120 - i * 10, totalFocusMinutes = 900 - i * 30, power = 600 - i * 20, catLevel = 5 - i });
+                bossStage = 7 - i, totalTasksCompleted = 120 - i * 10, totalFocusMinutes = 900 - i * 30, power = 600 - i * 20, catLevel = 5 - i,
+                hasChestCount = true, totalChestsOpened = 24 - i * 6 });
             snapshot.own = snapshot.leaders[1]; snapshot.ownRank = 2;
             complete(snapshot); yield break;
         }
@@ -129,7 +130,7 @@ public sealed class AccountBuildSmoke : MonoBehaviour
     {
         if (!account.State.signedIn || account.State.busy) yield break;
         checkingRanks = true;
-        var report = new RankingReport { startedAt = DateTime.UtcNow.ToString("O"), categories = new RankingCheck[4] };
+        var report = new RankingReport { startedAt = DateTime.UtcNow.ToString("O"), categories = new RankingCheck[Enum.GetValues(typeof(LeaderboardKind)).Length] };
         string path = Path.Combine(directory, "rankings-result.json");
         CompanionProtocol.Write(path, report);
         try
@@ -139,7 +140,7 @@ public sealed class AccountBuildSmoke : MonoBehaviour
             navigation.ShowPage(MainMenuPage.Leaderboard);
             var ui = navigation.pages[5].GetComponentInChildren<LeaderboardPanelUI>();
             ui.SetSource(null);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < report.categories.Length; i++)
             {
                 ui.categories[i].onClick.Invoke();
                 float deadline = Time.realtimeSinceStartup + 80;
@@ -205,7 +206,7 @@ public sealed class AccountBuildSmoke : MonoBehaviour
             // object and reject unexpected values; do not export the response body.
             var names = Regex.Matches(response.body, "\"([^\"]+)\"\\s*:\\s*\\{")
                 .Cast<Match>().Select(m => m.Groups[1].Value).OrderBy(v => v).ToArray();
-            var required = new[] { "fields", "playerId", "playerName", "bossStage", "totalTasksCompleted", "totalFocusMinutes", "power", "catLevel", "updatedAt" };
+            var required = new[] { "fields", "playerId", "playerName", "bossStage", "totalTasksCompleted", "totalFocusMinutes", "totalChestsOpened", "power", "catLevel", "updatedAt" };
             var equipment = new[] { "weaponId", "weaponLevel", "bodyId", "bodyLevel", "headId", "headLevel" };
             result.remoteFieldsValid = names.SequenceEqual((remote.aggregate.HasEquipment ? required.Concat(equipment) : required).OrderBy(v => v));
         }

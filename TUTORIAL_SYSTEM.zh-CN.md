@@ -14,7 +14,7 @@ Tasks 从 Lv.1 可用，Focus 在 Lv.2，Boss 和 Leaderboard 在 Lv.5，所有�
 
 ## 所有权与静态 UI
 
-- `TaskService.Tutorial.cs` 处理门槛与原子教学写入，旧 PlayerData.tutorial 可空，教学有独立版本，存档 schema 仍为 5。
+- `TaskService.Tutorial.cs` 定义功能门槛和带版本的教学进度模型。应用通过 `SqlitePlayerService` 保存进度，旧存档可以没有 `PlayerData.tutorial` 字段。
 - TutorialController 观察已提交状态并协调，不发奖或确认游戏操作。
 - StoryDialogueView 提供共用未缩放打字效果，保留 Story 移动、镜头、输入和结尾。
 - `Assets/Prefabs/Tutorial/MasterTutorial.prefab` 是可编辑教学、导师、对话、帮助和高亮，Canvas 有序列化实例，不运行整页生成。
@@ -27,21 +27,21 @@ TutorialSpotlight 在目标周围绘制暗罩并阻止其他指针，键盘只�
 
 Tasks 教学接管输入时，切换焦点或回看页签不会保存快速新增草稿，Enter 仍可明确保存，因此 Back 会保留未写完的文字。关闭教学后释放接管，恢复普通的失焦、切页签及离页保存行为。
 
-排行榜教学在已有 Account 上以三次 Continue 解释显示名、参与、隐私。名字、开关、登录、保存只读，不改偏好或认证，只关闭自己打开的 Account，教学时暂停页面竞争键盘导航。leaderboardStep 经原子路径保存。
+排行榜教学在 Account 上分三步介绍显示名、Google 登录与五个排名类别（含 Cat Home 商店装备宝箱的累计开启数量）、统计上传与移除，以及公开数据范围。讲解控件只读，教学结束只关闭自己打开的 Account，`leaderboardStep` 通过现有原子保存路径写入。
 
 ## 分功能步骤
 
-**Tasks 共九步**：加号、真实输入保存、完成勾选框、Today、Daily、Todo、Tags、搜索、History。先创建真实任务，再了解页签；目标点击和保存成功不能被 Continue 跳过。保存成功后仍停留在收据步骤，勾选只解释不完成。保留 taskStep 的真实保存收据及 taskPageStep 的内容身份，讲解顺序改为 5、6、7、0、1、2、3、4、8。旧的未保存指南先转到创建步骤，不删除草稿或任务。
+**Tasks 共 29 步**。玩家先通过加号创建并保存真实任务，查看完成勾选框，再了解快速新增选项和右键菜单，最后查看 Today、Daily、Todo、Tags、搜索筛选、日历和 History。符合条件的历史记录可以撤销完成。成功保存后，收据等待 Continue；任务勾选框仅供说明。快捷新增选项和日历分别使用新编号 28 和 27，旧进度编号和真实任务收据的含义保持一致。
 
 这是可用性设计调整，尚未开展新用户实验；首次保存耗时、跳过率及理解度还没有实测结论。
 
-**Boss 共七步**：当前敌人、猫生命属性、选关、后续条件、熟练度、Master、Challenge/券确认。玩家先点选关，再进行中间说明，换步、Skip、禁用、离页或失焦只关闭教学自己打开的面板，恢复 bossStep。Challenge 必须真实点，原确认是权威，教学不确认入场、不领熟练度，等级胜利条件保持。
+**Boss 共七步**，介绍当前敌人、券来源与鱼币兑换、猫的生命和属性、选关、后续门槛、熟练度、Master Stage 和 Challenge 确认。选关和 Challenge 由玩家点击，原有确认流程负责入场与扣券，恢复时继续同一个 `bossStep`。
 
 Boss 熟练度与 Cat Home 背包说明明确每个普通 Boss 的固定奖励：5 胜武器、10 胜护甲、15 胜头饰，对应离线导师语音同步。说明不提供任选奖励，也不改变领取条件。
 
-**Focus 共七步**：番茄钟目的、模式、专注时长、休息、标签、结束取消及单局完整 25 分钟 Ticket 规则、Start。短局可累加每日 Focus 目标，但不会合并计算 Ticket。Continue 推进说明，改设置不自动推进，最后需实际点击 Start Focus。进度原子保存，Help 重开序列，讲解结束不启动会话。
+**Focus 共九步**，介绍番茄钟、计时模式、专注和休息时长、标签、结束与取消、单局每满 25 分钟的券规则、专注统计、Windows 宠物窗口和启动。统计和宠物窗口使用编号 7、8，排在原有 Start（编号 6）之前。短时专注也能累计每日目标，券按单局的完整 25 分钟计算。玩家实际点击 Start Focus 后才启动会话，可从 Settings > Tutorial 重看。
 
-**Equipment 共七步**：熟练度和空背包、三槽、筛选、装备卸装、升级成本等级限制、Auto Select、套装。Continue 前进，Back 回看上一段。导航说明等 Continue 才进入 Cat Home，全程不启用装备操作或消费。equipmentStep 保存，Help > Rewards 进入并重启该指南，尊重既有已读收据。当前装备台词均已配上批准的离线 Master Loke 语音，返回步骤时通过 SettingsAudio 重播对应音频。
+**Rewards 和 Equipment**。Rewards 介绍 Dashboard 每日任务与专注奖励的领取方式，再介绍顶部收件箱。继续进入 Cat Home 后有七段语音，说明背包与熟练度奖励、装备槽、筛选、装备与卸下、批量强化、Auto Select、套装和商店。玩家点击 Continue 才前往 Cat Home，讲解期间装备操作保持锁定。从 Rewards 重开时会从头讲解装备，既有已读收据仍有效。
 
 ## 视觉参考
 
@@ -56,11 +56,12 @@ Boss 熟练度与 Cat Home 背包说明明确每个普通 Boss 的固定奖励�
 ## 验证
 
 - `Temp/verify-tutorial.request`：有界规则和 Play，时间戳 `Library/TutorialVerification/`，恢复存档环境、起始场景、暂停和 Game View。
+- 请求文件写入 `settings` 可单独检查 Settings 教程的十步，在 1920×1080 与 1280×720 下验证布局、输入遮挡和设置保留。
 - `Temp/tutorial-rules.result`：等级、失败写入、任务收据、重复、旧会话恢复、Boss 前置、迁移备份重载及 TaskSystemVerification。
 - 既有聚合 `Temp/verify-battle-rules.request` 包含 FocusImplementationVerification 和 RewardSystemVerification，Focus 数据从 Lv.2 并明确断言原等级奖励。
 
 截图不能单独证明动效或交互，审查本次图像、录像、日志和结果。旧 PASS 不是当前证据。
 
-Settings 教程显示真实设置界面，依次高亮通知、音效、音乐、排行榜、默认任务页、Dashboard 显示、标签、Account 和 AI。Dashboard 显示步骤另说明独立的 Reduce motion 设置只减少装饰效果，不改变进度。Continue 逐步介绍，不修改设置；结束或 Skip 后返回 Settings，失焦恢复后继续原步骤。
+Settings 教程在真实面板上高亮十个区域，介绍通知与宠物预载、音效与静音、音乐与失焦暂停、Dashboard 排行（可选 Chests Opened）、默认任务页、Dashboard 显示与 Reduce motion、标签、Account、ChatGPT 草稿确认，以及 JSON 备份导入导出。结束或 Skip 后回到可操作的 Settings，失焦后恢复原步骤。
 
 Tasks 在创建和完成勾选说明之后、分页介绍之前，新增 18 段右键菜单语音讲解：编辑、三档难度、保存、标签、日期快捷键／日历／清除日期、完成、删除及取消／关闭。复用 TaskContextMenu 预制体的教学专用实例，不绑定写入或操作回调，遮罩阻止菜单操作。Back／Continue／Skip 及失焦会释放演示，沿用旧步骤 ID，新步骤使用 9–26，不重置已完成的教程。任务不存在时使用不保存的示例。

@@ -107,7 +107,7 @@ public static class LeaderboardPlayVerification
                 else
                 {
                     Check(evidence.All(path => File.Exists(path) && new FileInfo(path).Length > 100), "A requested screenshot is missing or empty.");
-                    Finish("PASS: player details, four published metrics, equipped/empty/legacy slots, large values, click/submit/backdrop/close/focus restore, own row and refresh dismissal, row feedback; four categories, medal-number centering, panel/button/own-rank containment, empty/error/auth states, navigation, cancellation and feedback at four resolutions; expanded/collapsed sidebar layout captures. Review current screenshots separately.");
+                    Finish("PASS: player details, five published metrics, equipped/empty/legacy slots, large values, click/submit/backdrop/close/focus restore, own row and refresh dismissal, row feedback; five categories, medal-number centering, panel/button/own-rank containment, empty/error/auth states, navigation, cancellation and feedback at four resolutions; expanded/collapsed sidebar layout captures. Review current screenshots separately.");
                 }
             }
             catch (Exception e) { Finish("FAIL at " + context + ": " + e); }
@@ -160,9 +160,10 @@ public static class LeaderboardPlayVerification
         Check(canvas.GetComponentInChildren<MainMenuNavigation>(true).pages[5], "Leaderboard navigation missing");
         var panel=canvas.GetComponentInChildren<LeaderboardPanelUI>(true);
         if (!panel) return; // Baseline capture before targeted authoring.
-        Check(panel.categories.Length==4 && panel.template && panel.ownRow && panel.scroll && panel.refresh && panel.accountButton,"Leaderboard bindings missing");
+        int kinds = Enum.GetValues(typeof(LeaderboardKind)).Length;
+        Check(panel.categories.Length==kinds && panel.categoryImages.Length==kinds && panel.categoryLabels.Length==kinds && panel.template && panel.ownRow && panel.scroll && panel.refresh && panel.accountButton,"Leaderboard bindings missing");
         foreach (var row in new[] { panel.template, panel.ownRow })
-            Check(row.metricIcon && row.metricIcons.Length == 4 && row.metricIcons.All(icon => icon), "Ranking metric icon bindings missing");
+            Check(row.metricIcon && row.metricIcons.Length == kinds && row.metricIcons.All(icon => icon), "Ranking metric icon bindings missing");
         foreach(var t in panel.GetComponentsInChildren<Transform>(true))Check(GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject)==0,"Missing script: "+t.name);
     }
     static EditorWindow GameView => EditorWindow.GetWindow(typeof(Editor).Assembly.GetType("UnityEditor.GameView"));
@@ -313,7 +314,7 @@ public static class LeaderboardPlayVerification
             var result=new LeaderboardSnapshot{kind=kind,success=mode!="error",readTime="2026-10-21T14:00:00Z",message="Top 50 players - Published statistics",ownMessage="Not participating. Enable sharing in Account to receive a rank."};
             if(mode=="error"){result.message="Could not load rankings. Check your connection and retry.";complete(result);yield break;}
             if(mode=="empty"){result.message="No players have shared statistics yet.";complete(result);yield break;}
-            for(int i=0;i<140;i++) result.leaders.Add(new AccountAggregate{playerId="player-"+i.ToString("D3"),playerName=i==0?"VeryLongPlayerName123":"Cat Adventurer "+i,bossStage=1+i%12,totalTasksCompleted=i*5,totalFocusMinutes=3000-i*9,power=(i%12)*123,catLevel=1+i%30});
+            for(int i=0;i<140;i++) result.leaders.Add(new AccountAggregate{playerId="player-"+i.ToString("D3"),playerName=i==0?"VeryLongPlayerName123":"Cat Adventurer "+i,bossStage=1+i%12,totalTasksCompleted=i*5,totalFocusMinutes=3000-i*9,power=(i%12)*123,catLevel=1+i%30,hasChestCount=true,totalChestsOpened=i%29});
             result.leaders.Sort((a,b)=>LeaderboardQuery.Compare(a,b,kind));
             foreach(var row in result.leaders) {
                 row.weaponId="chest-weapon_magicstaff_01";row.weaponLevel=row.catLevel;
@@ -350,7 +351,8 @@ public static class LeaderboardPlayVerification
                 source.mode="normal";panel.SetSource(source);yield return .4;
                 var selectedRow=panel.content.GetComponentsInChildren<LeaderboardRowUI>().First();
                 var detail=panel.playerDetails;Check(detail&&selectedRow.inspect,"Player detail bindings missing");
-                Check(detail.informationControls.Length==8 && detail.informationControls.All(b=>b.navigation.mode==Navigation.Mode.Explicit),"Modal information controls lack contained keyboard navigation");
+                Check(detail.metrics.Length==panel.categories.Length && detail.informationControls.Length==detail.metrics.Length+4
+                    && detail.informationControls.All(b=>b.navigation.mode==Navigation.Mode.Explicit),"Modal information controls lack contained keyboard navigation");
                 string published=JsonUtility.ToJson(panel.Snapshot.leaders[0]);
                 Capture("before-player-"+suffix);yield return .3;
                 var rowFeedback=selectedRow.inspect.GetComponent<JuicyButton>();var rowPointer=Pointer(selectedRow.inspect);
@@ -363,7 +365,7 @@ public static class LeaderboardPlayVerification
                 ExecuteEvents.Execute(selectedRow.gameObject,rowPointer,ExecuteEvents.pointerExitHandler);yield return .7;Reset(rowFeedback,"Row feedback did not settle");
                 Click(selectedRow.inspect);yield return .4;
                 Check(detail.gameObject.activeInHierarchy&&detail.playerName.text==panel.Snapshot.leaders[0].playerName,"Clicked player mismatch");
-                for(int m=0;m<4;m++)Check(detail.metrics[m].text==LeaderboardQuery.Display(panel.Snapshot.leaders[0],(LeaderboardKind)m),"Profile metric mismatch");
+                for(int m=0;m<detail.metrics.Length;m++)Check(detail.metrics[m].text==LeaderboardQuery.Display(panel.Snapshot.leaders[0],(LeaderboardKind)m),"Profile metric mismatch");
                 Check(detail.equipmentNames[0].text=="Magic Staff"&&detail.equipmentDetails[0].text.Contains("Level "),"Equipment details missing");
                 Check(detail.characterPreview.CharacterAnimator && detail.characterPreview.EquipmentAura && detail.characterPreview.EquipmentAura.Tier==CharacterEquipmentAura.LegendaryTier && detail.characterPreview.EquipmentAura.Pieces==2,"Remote character or published aura missing");
                 Check(detail.characterPreview.GetComponent<RawImage>().texture,"Character preview did not render");
@@ -380,7 +382,7 @@ public static class LeaderboardPlayVerification
                     Check(detail.characterPreview.CharacterAnimator.GetCurrentAnimatorStateInfo(0).normalizedTime>animationBefore,"Remote cat animation did not advance");
                     Check(detail.characterPreview.EquipmentAura.Circle.GetComponentsInChildren<ParticleSystem>().Any(p=>p.isPlaying&&p.time>0),"Equipment aura did not animate");
                 }
-                var gearControl=detail.informationControls[5];
+                var gearControl=detail.informationControls[detail.metrics.Length+1];
                 ExecuteEvents.Execute(gearControl.gameObject,Pointer(gearControl),ExecuteEvents.pointerEnterHandler);yield return .3;
                 var hover=detail.equipmentHover;
                 Check(hover&&hover.gameObject.activeInHierarchy&&hover.IsHoverPreview,"Shared Cat Home hover missing");
@@ -433,15 +435,16 @@ public static class LeaderboardPlayVerification
                 Check(detail.equipmentEffects.All(e=>e.IsPlaying),"Remote Legendary slots show particles");
                 Check(detail.characterPreview.EquipmentAura.Tier==CharacterEquipmentAura.LegendaryTier && detail.characterPreview.EquipmentAura.Circle.transform.childCount==3,"Legendary three rings missing");
                 Capture("player-legendary-three-"+suffix);yield return .2;detail.Close();
-                legacy.totalFocusMinutes=legacy.totalTasksCompleted=long.MaxValue;legacy.power=int.MaxValue;legacy.bossStage=int.MaxValue;
+                legacy.hasChestCount=true;legacy.totalChestsOpened=legacy.totalFocusMinutes=legacy.totalTasksCompleted=long.MaxValue;legacy.power=int.MaxValue;legacy.bossStage=int.MaxValue;
                 detail.Show(legacy,long.MaxValue,LeaderboardKind.FocusMinutes,selectedRow.gameObject);yield return .3;
                 foreach(var label in detail.metrics.Concat(new[]{detail.subtitle})) {label.ForceMeshUpdate();Check(!label.isTextOverflowing,"Large profile value clipped");}detail.Close();
                 Click(selectedRow.inspect);yield return .2;panel.Reload();yield return .4;Check(!detail.gameObject.activeSelf,"Reload left stale player open");
-                for(int i=0;i<4;i++)
+                for(int i=0;i<panel.categories.Length;i++)
                 {
                     context="category-"+i+"-"+suffix;Click(panel.categories[i]);yield return .4;
                     Check(panel.Snapshot!=null && panel.Snapshot.kind==(LeaderboardKind)i && panel.ownRow.gameObject.activeSelf && panel.ownRow.rank.text=="138","Independent category / out-of-top own rank missing");
                     Check(panel.content.GetComponentsInChildren<LeaderboardRowUI>().Length==50,"Expected top 50 visible models");
+                    Check(panel.ownRow.metricIcon.sprite==panel.ownRow.metricIcons[i],"Category uses wrong row icon");
                     foreach(var button in panel.categories)Check(!button.GetComponentInChildren<TMP_Text>().isTextOverflowing,"Category text clipped");
                     Layout(panel);
                     Capture(context);yield return .2;
@@ -459,11 +462,11 @@ public static class LeaderboardPlayVerification
                     actionButton.interactable=false;ExecuteEvents.Execute(actionButton.gameObject,actionPointer,ExecuteEvents.pointerDownHandler);yield return .2;
                     Reset(feedback,"Disabled action animated");Capture(actionButton.name+"-disabled-"+suffix);yield return .1;actionButton.interactable=true;
                 }
-                var buttonToTest=panel.categories[0];var before=Bounds((RectTransform)buttonToTest.transform);var pointer=Pointer(buttonToTest);
+                var buttonToTest=panel.categories[(int)LeaderboardKind.ChestsOpened];var before=Bounds((RectTransform)buttonToTest.transform);var pointer=Pointer(buttonToTest);
                 ExecuteEvents.Execute(buttonToTest.gameObject,pointer,ExecuteEvents.pointerEnterHandler);yield return .2;Capture("hover-"+suffix);yield return .1;Stable(before,buttonToTest);
                 ExecuteEvents.Execute(buttonToTest.gameObject,pointer,ExecuteEvents.pointerDownHandler);yield return .1;Capture("press-"+suffix);yield return .1;
                 ExecuteEvents.Execute(buttonToTest.gameObject,pointer,ExecuteEvents.pointerUpHandler);ExecuteEvents.Execute(buttonToTest.gameObject,pointer,ExecuteEvents.pointerExitHandler);EventSystem.current.SetSelectedGameObject(null);yield return .7;Reset(buttonToTest.GetComponent<JuicyButton>(),"Button feedback did not reset");
-                Click(panel.categories[0]);Click(panel.categories[3]);yield return .4;Check(panel.Snapshot.kind==LeaderboardKind.Power,"Stale category response displayed");
+                Click(panel.categories[0]);Click(buttonToTest);yield return .4;Check(panel.Snapshot.kind==LeaderboardKind.ChestsOpened,"Stale category response displayed");
                 foreach(string mode in new[]{"ownTop","optout","empty","error"})
                 {
                     context=mode+"-"+suffix;source.mode=mode;Click(panel.refresh);yield return .4;
@@ -487,7 +490,7 @@ public static class LeaderboardPlayVerification
                 settings.Open(panel.accountButton.gameObject);settings.OpenAccount();yield return .2;
                 Click(settings.accountBack);yield return .2;
                 Check(settings.gameObject.activeSelf && settings.CurrentView=="Settings","Settings-origin Account must still return to Settings");settings.Close();yield return .2;
-                checks.Add("PASS "+suffix+": four categories, rank 138 outside top 50, own top row, states, rapid switch, close/reopen, Account modal, stable hover/press/reset");
+                checks.Add("PASS "+suffix+": five categories, rank 138 outside top 50, own top row, states, rapid switch, close/reopen, Account modal, stable hover/press/reset");
             }
         }
         finally{if(reference)UnityEngine.Object.Destroy(reference);}

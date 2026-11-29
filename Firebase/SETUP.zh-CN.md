@@ -2,7 +2,7 @@
 
 [English](SETUP.md) | [简体中文](SETUP.zh-CN.md)
 
-当前 Windows 版本使用系统浏览器登录，随后通过 REST 连接 Firebase Authentication 和 Cloud Firestore。**不用安装 Firebase Unity SDK，也不用把 Firebase 的 JavaScript 示例粘进 Unity。** 登录不上传存档。只有手动开启排行榜参与后才上传八个汇总字段和六项已穿戴装备字段。
+当前 Windows 版本使用系统浏览器登录，随后通过 REST 连接 Firebase Authentication 和 Cloud Firestore。**不用安装 Firebase Unity SDK，也不用把 Firebase 的 JavaScript 示例粘进 Unity。** 登录不上传存档。只有手动开启排行榜参与后才上传九个汇总字段和六项已穿戴装备字段。
 
 ## 1. 创建 Firebase 项目并取得两个值
 
@@ -51,7 +51,7 @@ npx firebase-tools login
 npx firebase-tools deploy --only firestore:rules,firestore:indexes --project '你的-project-id'
 ```
 
-已有 `firebase.json`，不用重新运行 `firebase init`。排行榜还需要四个复合索引。建议使用以上 CLI 命令同时部署规则和 firestore.indexes.json，并等待索引状态变为 Enabled。规则允许已登录用户读取排行榜汇总，只有本人可以修改自己的记录，禁止匿名读取及额外私有字段。不要改成公开读写来排错。[规则发布说明](https://firebase.google.com/docs/rules/manage-deploy)
+已有 `firebase.json`，不用重新运行 `firebase init`。排行榜还需要五个复合索引。建议使用以上 CLI 命令同时部署规则和 firestore.indexes.json，并等待索引状态变为 Enabled。规则允许已登录用户读取排行榜汇总，只有本人可以修改自己的记录，禁止匿名读取及额外私有字段。不要改成公开读写来排错。[规则发布说明](https://firebase.google.com/docs/rules/manage-deploy)
 
 ## 5. 在 Unity 填写配置
 

@@ -503,12 +503,12 @@
     },
     {
       "role": "mentor",
-      "text": "Today brings together the tasks scheduled for today. Click Today to see the tasks scheduled for today.",
-      "spoken": "Today brings together the tasks scheduled for today. Click Today to see the tasks scheduled for today.",
-      "clip": "DialogueAudio/mentor-0ef0722d1bf6352f652f",
-      "duration": 7.207333333333334,
-      "peak": 0.6268815994262695,
-      "sha256": "b1e409fbf493f6824129badd34f06b0b0e2da27b6d780cf4dbf504d968b05e02"
+      "text": "Today brings together today's work, including due Daily Tasks and overdue Todo. Click Today to open the list.",
+      "spoken": "Today brings together today's work, including due Daily Tasks and overdue Todo. Click Today to open the list.",
+      "clip": "DialogueAudio/mentor-28dbf1c2bb0ca9028fa4",
+      "duration": 7.592645833333333,
+      "peak": 0.6395176649093628,
+      "sha256": "e1b6058edf02fae581174d9b2b55f2194a63ca51a938106592f9ee12a2583c40"
     },
     {
       "role": "mentor",
@@ -539,12 +539,12 @@
     },
     {
       "role": "mentor",
-      "text": "Use Search to find a task by name. The filter button beside it can narrow the list further. If a task is missing from your view, check the tab, search and filters.",
-      "spoken": "Use Search to find a task by name. The filter button beside it can narrow the list further. If a task is missing from your view, check the tab, search and filters.",
-      "clip": "DialogueAudio/mentor-92fd9b383bb073c48f25",
-      "duration": 11.26175,
-      "peak": 0.6444791555404663,
-      "sha256": "3c037edb9a99b893e08f944337d25f304fffaed41157d86b5f61f5f7af3c146b"
+      "text": "Search looks at task titles, descriptions and tags. Use Filter to narrow by difficulty or tags. Check the current tab, Search and Filter if you cannot find a task.",
+      "spoken": "Search looks at task titles, descriptions and tags. Use Filter to narrow by difficulty or tags. Check the current tab, Search and Filter if you cannot find a task.",
+      "clip": "DialogueAudio/mentor-850fbcf372f5372a601d",
+      "duration": 11.5779375,
+      "peak": 0.6403473615646362,
+      "sha256": "52f8b405023b3452d1ba1bf2a7ac090366d1da88295ea921224fec9480fc5518"
     },
     {
       "role": "mentor",
@@ -584,12 +584,12 @@
     },
     {
       "role": "mentor",
-      "text": "Write your real task in this field, then press Enter to save it. Continue becomes available after the save succeeds. You can always Skip the guide.",
-      "spoken": "Write your real task in this field, then press Enter to save it. Continue becomes available after the save succeeds. You can always Skip the guide.",
-      "clip": "DialogueAudio/mentor-4046733461330aa66d39",
-      "duration": 10.135291666666667,
-      "peak": 0.6382951736450195,
-      "sha256": "d0fdb4ac09e68ddfebea2050950df74f6b6a1e2690b3c8cdd143b0b39ce9adcb"
+      "text": "Write your real task and press Enter to save it. During this step, clicking away keeps the draft open. Continue appears after a successful save.",
+      "spoken": "Write your real task and press Enter to save it. During this step, clicking away keeps the draft open. Continue appears after a successful save.",
+      "clip": "DialogueAudio/mentor-f04779c41f9a493ca592",
+      "duration": 10.142645833333333,
+      "peak": 0.6458448767662048,
+      "sha256": "aff06281c20845638c3088a460637e926e5f7316791601dd0ed6a6f30d05678e"
     },
     {
       "role": "mentor",
@@ -611,12 +611,30 @@
     },
     {
       "role": "mentor",
-      "text": "History keeps your completed work. Even when the reward allowance is used up, valid completion is still recorded. Click History to see the record. Focus opens at Lv.2.",
-      "spoken": "History keeps your completed work. Even when the reward allowance is used up, valid completion is still recorded. Click History to see the record. Focus opens at Lv.2.",
-      "clip": "DialogueAudio/mentor-d18fc09810cfea29b561",
-      "duration": 11.847041666666666,
-      "peak": 0.6344528198242188,
-      "sha256": "022b55569ca18a25f6fa466e0231509240a68c2b2a804b4ecf33247b726e8ad7"
+      "text": "Switch to Calendar to browse tasks by date, or use No Date for unscheduled Todo. Select a day to see its tasks or add one for that date. Future Daily entries are previews.",
+      "spoken": "Switch to Calendar to browse tasks by date, or use No Date for unscheduled Todo. Select a day to see its tasks or add one for that date. Future Daily entries are previews.",
+      "clip": "DialogueAudio/mentor-0d485cc49f2918160d6a",
+      "duration": 11.444104166666667,
+      "peak": 0.6480888724327087,
+      "sha256": "042ee8082cb5f1a5eefd7bef8198fe1f6cdf75aaac00ac99b92e849114fba666"
+    },
+    {
+      "role": "mentor",
+      "text": "Outside this guide, Enter or the save icon saves the quick title. Clicking away also saves a nonempty title. Right-click the input to apply difficulty, date or tags to the draft, or choose Edit info for the full form.",
+      "spoken": "Outside this guide, Enter or the save icon saves the quick title. Clicking away also saves a nonempty title. Right-click the input to apply difficulty, date or tags to the draft, or choose Edit info for the full form.",
+      "clip": "DialogueAudio/mentor-9dfae1f93528135d78fa",
+      "duration": 14.9338125,
+      "peak": 0.6392711997032166,
+      "sha256": "a0e8fc0a9fc2d32a002faf592c2b5488c9e2d5b0c5eed1cd9df23063fd7c732f"
+    },
+    {
+      "role": "mentor",
+      "text": "History keeps completed work, even at the reward cap. Eligible entries offer Undo. Completing the restored task again does not pay twice. Click History to see your records.",
+      "spoken": "History keeps completed work, even at the reward cap. Eligible entries offer Undo. Completing the restored task again does not pay twice. Click History to see your records.",
+      "clip": "DialogueAudio/mentor-bfbb94b91c5301f51907",
+      "duration": 12.044104166666667,
+      "peak": 0.6504281163215637,
+      "sha256": "e4f33d5e9f7c3f08fe8344790e5bff8f0418988eed3b548f6eee20548b092c8a"
     },
     {
       "role": "mentor",
@@ -854,12 +872,30 @@
     },
     {
       "role": "mentor",
-      "text": "Each session earns one Ticket per full 25 minutes, within the daily limit. Short sessions do not combine for Tickets. End Early saves earned rewards and adds to your daily Focus goal. Pomodoro Cancel and interruptions give no rewards.",
-      "spoken": "Each session earns one Ticket per full 25 minutes, within the daily limit. Short sessions do not combine for Tickets. End Early saves earned rewards and adds to your daily Focus goal. Pomodoro Cancel and interruptions give no rewards.",
-      "clip": "DialogueAudio/mentor-d65a6c2c0e624512a491",
-      "duration": 15.813229166666666,
-      "peak": 0.6316299438476562,
-      "sha256": "001f457f60a5956edc87c8c709be9a17447dfcc80714ef36482cfe010202e3a3"
+      "text": "End Focus saves earned time and rewards, including progress toward the daily Focus goal. Each session earns one Ticket per full 25 minutes, up to the daily cap. Cancelling or interrupting gives no rewards.",
+      "spoken": "End Focus saves earned time and rewards, including progress toward the daily Focus goal. Each session earns one Ticket per full 25 minutes, up to the daily cap. Cancelling or interrupting gives no rewards.",
+      "clip": "DialogueAudio/mentor-ca887057d2b8f7062a7a",
+      "duration": 13.922041666666667,
+      "peak": 0.6507856249809265,
+      "sha256": "3239ee4db3e480bc6c654a4b1298c64a68fdb2d64ee25e79efbee467081b0b87"
+    },
+    {
+      "role": "mentor",
+      "text": "Open Insights to review saved Focus time by day, week, month or year. Select a tag to see time spent on that activity, or choose All Tags for the full view.",
+      "spoken": "Open Insights to review saved Focus time by day, week, month or year. Select a tag to see time spent on that activity, or choose All Tags for the full view.",
+      "clip": "DialogueAudio/mentor-74c4e4e2621294ebfa3f",
+      "duration": 10.545583333333333,
+      "peak": 0.6460669636726379,
+      "sha256": "a78eb515827b04380f09cb73fadb12267cbbd74f07827cfbb5f943a8d742576c"
+    },
+    {
+      "role": "mentor",
+      "text": "On Windows, turn on Pet Widget in the header to keep the timer visible while you work in another app. You can pin, move or resize the window. Closing it keeps Focus running in Cat Quest.",
+      "spoken": "On Windows, turn on Pet Widget in the header to keep the timer visible while you work in another app. You can pin, move or resize the window. Closing it keeps Focus running in Cat Quest.",
+      "clip": "DialogueAudio/mentor-fe409db8e2dfae8d136e",
+      "duration": 12.425,
+      "peak": 0.643515408039093,
+      "sha256": "ac83b24a573621d458d38ac5e224d6f1f854c2855388e1a2477547dbe9fe2e8f"
     },
     {
       "role": "mentor",
@@ -872,12 +908,12 @@
     },
     {
       "role": "mentor",
-      "text": "Claim a completed Daily Reward goal on the Dashboard to unlock equipment management. Equipment comes from Boss mastery, not from opening this guide. Keep completing real tasks and Focus sessions to grow your cat.",
-      "spoken": "Claim a completed Daily Reward goal on the Dashboard to unlock equipment management. Equipment comes from Boss mastery, not from opening this guide. Keep completing real tasks and Focus sessions to grow your cat.",
-      "clip": "DialogueAudio/mentor-140a31000cae2c138819",
-      "duration": 14.454395833333333,
-      "peak": 0.6546356678009033,
-      "sha256": "3870574fe92574422445cfb51de2436f7e6031ab6ba866f31c5d1057a5d726f1"
+      "text": "Claim a completed Daily Reward on the Dashboard to unlock equipment management. Opening a chest in Cat Home's Shop also unlocks it. A chest costs one Boss Ticket.",
+      "spoken": "Claim a completed Daily Reward on the Dashboard to unlock equipment management. Opening a chest in Cat Home's Shop also unlocks it. A chest costs one Boss Ticket.",
+      "clip": "DialogueAudio/mentor-71243ae580e8e688ea1c",
+      "duration": 11.235291666666667,
+      "peak": 0.6470693349838257,
+      "sha256": "3647c62f553ac2827034285e8ca8f61f079e37fca3c27bfee0db10f944bb6245"
     },
     {
       "role": "mentor",
@@ -890,12 +926,12 @@
     },
     {
       "role": "mentor",
-      "text": "This Backpack holds your collected equipment. An empty Backpack is normal at first. Each normal Boss has fixed mastery rewards: 5 wins unlock the Weapon, 10 wins the Body Armour, and 15 wins the Head Accessory. Claim each earned piece in the stage selector.",
-      "spoken": "This Backpack holds your collected equipment. An empty Backpack is normal at first. Each normal Boss has fixed mastery rewards: 5 wins unlock the Weapon, 10 wins the Body Armour, and 15 wins the Head Accessory. Claim each earned piece in the stage selector.",
-      "clip": "DialogueAudio/mentor-90656e7406e14c0db3d9",
-      "duration": 17.688229166666666,
-      "peak": 0.6568107604980469,
-      "sha256": "97ccd33b1b3f40f502e3a9b24e8b6eedc5e1b3b901df2318af4d4ebedce7264e"
+      "text": "Your Backpack starts empty. You can challenge Bosses from Lv.5. Each normal Boss unlocks its Weapon at 5 wins, Body Armour at 10 and Head Accessory at 15. Claim each piece in the stage selector.",
+      "spoken": "Your Backpack starts empty. You can challenge Bosses from Lv.5. Each normal Boss unlocks its Weapon at 5 wins, Body Armour at 10 and Head Accessory at 15. Claim each piece in the stage selector.",
+      "clip": "DialogueAudio/mentor-abf4dc4f5a6dd6e26dda",
+      "duration": 13.554395833333333,
+      "peak": 0.6379716396331787,
+      "sha256": "f5e1452ffed9370a56456db8fd15ae9ca1abcd96eb6250ff4922d164d7bfeab8"
     },
     {
       "role": "mentor",
@@ -926,30 +962,30 @@
     },
     {
       "role": "mentor",
-      "text": "An item's details show its current effect, next-level effect and upgrade cost in Fish Coins. Upgrading improves that item, but its level cannot exceed your Cat Level. Earn EXP from real work to raise that limit, and check the cost before confirming.",
-      "spoken": "An item's details show its current effect, next-level effect and upgrade cost in Fish Coins. Upgrading improves that item, but its level cannot exceed your Cat Level. Earn EXP from real work to raise that limit, and check the cost before confirming.",
-      "clip": "DialogueAudio/mentor-9c0e5a3b189aa91abb91",
-      "duration": 17.097041666666666,
-      "peak": 0.6548390984535217,
-      "sha256": "a69ff62564ce8c0a71521a64a3c1c4e7c9f29f6869304ee23c403f0c40f06e49"
+      "text": "In an owned item's details, select Upgrade and choose a target level. The popup shows the total Fish Coin cost before confirmation. Your Cat Level and available Fish Coins limit how far you can upgrade.",
+      "spoken": "In an owned item's details, select Upgrade and choose a target level. The popup shows the total Fish Coin cost before confirmation. Your Cat Level and available Fish Coins limit how far you can upgrade.",
+      "clip": "DialogueAudio/mentor-112ee25f416ed1aa0aa3",
+      "duration": 13.6146875,
+      "peak": 0.6368349194526672,
+      "sha256": "065517539d97334a7257a24d8b529ba1439acf83d86503f8bf5722f754344ee0"
     },
     {
       "role": "mentor",
-      "text": "Auto Select compares combinations of your owned gear and equips the one with the highest calculated Power. It does not buy or upgrade anything. Use it after the guide for a quick loadout, or choose your own items individually.",
-      "spoken": "Auto Select compares combinations of your owned gear and equips the one with the highest calculated Power. It does not buy or upgrade anything. Use it after the guide for a quick loadout, or choose your own items individually.",
-      "clip": "DialogueAudio/mentor-2adbca1eebf8677002c2",
-      "duration": 14.891166666666667,
-      "peak": 0.6340143084526062,
-      "sha256": "5d311d837676d28a4a5c4f9e14d66cf71fcf808cc644af572400dcc5458d207a"
+      "text": "Auto Select equips the loadout expected to perform best against your current target Boss. It considers abilities and set bonuses, so the chosen gear can show lower Power. It spends no currency.",
+      "spoken": "Auto Select equips the loadout expected to perform best against your current target Boss. It considers abilities and set bonuses, so the chosen gear can show lower Power. It spends no currency.",
+      "clip": "DialogueAudio/mentor-6055540cac3a2b75e9f3",
+      "duration": 13.166166666666667,
+      "peak": 0.6454065442085266,
+      "sha256": "2b450fb5586a6ddaee3d96a98b9b30ee1d5bf3dbb17919e6800833e91c5f57e9"
     },
     {
       "role": "mentor",
-      "text": "Equipped pieces from the same Boss set contribute to its set bonuses. Review the set information when choosing gear. You are ready to explore! If your Backpack is empty, keep growing your cat and claim earned Boss mastery rewards when available.",
-      "spoken": "Equipped pieces from the same Boss set contribute to its set bonuses. Review the set information when choosing gear. You are ready to explore! If your Backpack is empty, keep growing your cat and claim earned Boss mastery rewards when available.",
-      "clip": "DialogueAudio/mentor-947be366ea88dc0f4be1",
-      "duration": 16.51175,
-      "peak": 0.7760049700737,
-      "sha256": "dfbe59792f1b8e1de1e4e8d3108d47d27487e4806205cc50c8224dd04811e25c"
+      "text": "Wear two or three pieces from the same Boss set to activate its bonuses. For more gear, open Shop in Cat Home. One chest draw costs one Boss Ticket. The information button shows the odds and duplicate rewards.",
+      "spoken": "Wear two or three pieces from the same Boss set to activate its bonuses. For more gear, open Shop in Cat Home. One chest draw costs one Boss Ticket. The information button shows the odds and duplicate rewards.",
+      "clip": "DialogueAudio/mentor-eac2bdb4ca27d0ba97d2",
+      "duration": 14.235291666666667,
+      "peak": 0.6480894088745117,
+      "sha256": "339530a453bec0b9d18c9c90ce619a850ede33d594956dc04c25ae0bf1189345"
     },
     {
       "role": "mentor",
@@ -962,12 +998,12 @@
     },
     {
       "role": "mentor",
-      "text": "This is your selected Boss. Battles put your cat's earned progress to use. You choose when to challenge. This guide will not start a battle for you.",
-      "spoken": "This is your selected Boss. Battles put your cat's earned progress to use. You choose when to challenge. This guide will not start a battle for you.",
-      "clip": "DialogueAudio/mentor-394583e7e905b27d5ec3",
-      "duration": 10.238229166666667,
-      "peak": 0.6366068720817566,
-      "sha256": "8e6866b8d04065bfe24f48bc2e1c4983fc9d274f2b44749fc40c5cb478f115f3"
+      "text": "This is your selected Boss. Earn Boss Tickets from Focus and daily missions, or use the plus next to the ticket balance to trade 100 Fish Coins per Ticket. Tickets also pay for chest draws in Cat Home.",
+      "spoken": "This is your selected Boss. Earn Boss Tickets from Focus and daily missions, or use the plus next to the ticket balance to trade 100 Fish Coins per Ticket. Tickets also pay for chest draws in Cat Home.",
+      "clip": "DialogueAudio/mentor-8d9f5b855416939109a4",
+      "duration": 13.791166666666667,
+      "peak": 0.655708909034729,
+      "sha256": "6491bdb60afc99b0ccebbf90b8f6a0cf0f494de9e2aed536b63742594495de1d"
     },
     {
       "role": "mentor",
@@ -1034,75 +1070,84 @@
     },
     {
       "role": "mentor",
-      "text": "This is your leaderboard display name. Choose the public name you want other players to see, then use the existing Save button when you decide to change it. This guide will not edit or save your name.",
-      "spoken": "This is your leaderboard display name. Choose the public name you want other players to see, then use the existing Save button when you decide to change it. This guide will not edit or save your name.",
-      "clip": "DialogueAudio/mentor-221be310493b8769e31a",
-      "duration": 13.194104166666667,
-      "peak": 0.6496683359146118,
-      "sha256": "9b92d0c3ff5a97afc19f0c1ae1c740e2a973bacb00f923770aeaeea950f1f331"
+      "text": "Choose your public name and sign in with Google to see five rankings. Chests Opened counts Equipment Chests from the Cat Home Shop. Ten draws count as ten.",
+      "spoken": "Choose your public name and sign in with Google to see five rankings. Chests Opened counts Equipment Chests from the Cat Home Shop. Ten draws count as ten.",
+      "clip": "DialogueAudio/mentor-1fabbad8349ca99b3261",
+      "duration": 10.6646875,
+      "peak": 0.6621382236480713,
+      "sha256": "2f85132f218102b780e76df1fbe48c3d35ee1d04632d94e39ed24e9b8b0142fb"
     },
     {
       "role": "mentor",
-      "text": "This switch controls optional statistics uploads. You decide whether to share. The guide will leave its current setting unchanged and will not sign you in. Press Continue to learn what can be shared.",
-      "spoken": "This switch controls optional statistics uploads. You decide whether to share. The guide will leave its current setting unchanged and will not sign you in. Press Continue to learn what can be shared.",
-      "clip": "DialogueAudio/mentor-23c504a108c41e92e081",
-      "duration": 13.792645833333333,
-      "peak": 0.6397765874862671,
-      "sha256": "dc883d097aae0e4cf971843c4d66a24854da1cae15859f3de208c3a53d2f5f26"
+      "text": "Turn on statistics sharing here to publish your results. You can browse without sharing. Turning sharing off stops uploads and requests removal of your listing.",
+      "spoken": "Turn on statistics sharing here to publish your results. You can browse without sharing. Turning sharing off stops uploads and requests removal of your listing.",
+      "clip": "DialogueAudio/mentor-d57ad5977339ee4ccdc2",
+      "duration": 11.0646875,
+      "peak": 0.6503361463546753,
+      "sha256": "ea054cba5df24ad9b0fdbd68845e05cf78f81cc5f53131ee98f2772be44595a5"
     },
     {
       "role": "mentor",
-      "text": "Only your chosen display name and approved game totals are shared. Private tasks, schedules, tags and detailed history stay on this computer. Continue closes this explanation without changing your privacy choices.",
-      "spoken": "Only your chosen display name and approved game totals are shared. Private tasks, schedules, tags and detailed history stay on this computer. Continue closes this explanation without changing your privacy choices.",
-      "clip": "DialogueAudio/mentor-de0bd94153f433e2d00b",
-      "duration": 14.895583333333333,
-      "peak": 0.641157329082489,
-      "sha256": "62fb32263812b1f413a59a30d27b07c9f671a5dd55c2c6d57218c8431e8ad1b5"
+      "text": "Your chosen display name, game totals and equipped gear are shared. Private tasks, schedules, tags and detailed history stay on this computer. Continue closes this explanation without changing your privacy choices.",
+      "spoken": "Your chosen display name, game totals and equipped gear are shared. Private tasks, schedules, tags and detailed history stay on this computer. Continue closes this explanation without changing your privacy choices.",
+      "clip": "DialogueAudio/mentor-285b67adcd55acda0574",
+      "duration": 15.0088125,
+      "peak": 0.6422282457351685,
+      "sha256": "74f390f05cd011a4f4fa0aba87c19e1f1968a55602d873751078170d6b6bd380"
     },
     {
       "role": "mentor",
-      "text": "Complete real tasks to earn EXP and Fish Coins within daily allowances. Completed work is recorded even at the cap. Claim completed Daily Reward goals separately. The first claim opens equipment management.",
-      "spoken": "Complete real tasks to earn EXP and Fish Coins within daily allowances. Completed work is recorded even at the cap. Claim completed Daily Reward goals separately. The first claim opens equipment management.",
-      "clip": "DialogueAudio/mentor-1986e2335d2272d75735",
-      "duration": 14.376458333333334,
-      "peak": 0.6493827104568481,
-      "sha256": "5c05ab20152a1e142266e923b4c1601716d87268d66005821fdabd9b6951b864"
+      "text": "On Dashboard, claim one Boss Ticket after one task, then three more after three distinct task occurrences. The 25-minute Focus goal has its own claim. Your first Daily Reward claim opens equipment management.",
+      "spoken": "On Dashboard, claim one Boss Ticket after one task, then three more after three distinct task occurrences. The 25-minute Focus goal has its own claim. Your first Daily Reward claim opens equipment management.",
+      "clip": "DialogueAudio/mentor-4e442a1a99eb57e5a83e",
+      "duration": 14.270583333333333,
+      "peak": 0.638285756111145,
+      "sha256": "b88daf664699079a7c8502a9d01d7141e65e4b5fedfdc4dc0f11d0b3fdebe4cb"
     },
     {
       "role": "mentor",
-      "text": "Focus notifications let you know when Focus or Rest finishes. This switch controls those reminders. The guide leaves your current choice unchanged.",
-      "spoken": "Focus notifications let you know when Focus or Rest finishes. This switch controls those reminders. The guide leaves your current choice unchanged.",
-      "clip": "DialogueAudio/mentor-45d35fcab3955f95260b",
-      "duration": 10.2646875,
-      "peak": 0.6454120874404907,
-      "sha256": "6129d0ebbfb1ae8c63d1c5e58287774ce3a241959ec07d4ba464fc7c4aeeb71d"
+      "text": "Open the mailbox in the header to read announcements and claim gifts. You can delete a letter from the list or its details. Deleting a letter also removes its unclaimed gift.",
+      "spoken": "Open the mailbox in the header to read announcements and claim gifts. You can delete a letter from the list or its details. Deleting a letter also removes its unclaimed gift.",
+      "clip": "DialogueAudio/mentor-dc2362851836c1b788e4",
+      "duration": 11.763229166666667,
+      "peak": 0.6419121026992798,
+      "sha256": "0580440a9d296720bde1f62181935e15ca5e7b54895545c2ffe24e89273eae2e"
     },
     {
       "role": "mentor",
-      "text": "Sound controls effects and feedback volume. Move this slider when you want louder or quieter sounds. Zero mutes sound effects.",
-      "spoken": "Sound controls effects and feedback volume. Move this slider when you want louder or quieter sounds. Zero mutes sound effects.",
-      "clip": "DialogueAudio/mentor-915cf0fd282252a58236",
-      "duration": 8.716166666666666,
-      "peak": 0.6581944227218628,
-      "sha256": "0518a50b36f8d76a141c24ea39866010a05f887d0e722998ed8da80c3b92f795"
+      "text": "Notification controls Windows reminders when Focus or Rest finishes. Preload pet at startup gets the widget ready in the background on your next launch.",
+      "spoken": "Notification controls Windows reminders when Focus or Rest finishes. Preload pet at startup gets the widget ready in the background on your next launch.",
+      "clip": "DialogueAudio/mentor-26ee8a86694c128834b0",
+      "duration": 10.376458333333334,
+      "peak": 0.6400457620620728,
+      "sha256": "06db2a31a1757674e5594483e991e323c2571a89f4bd7ca887d3876697ce448c"
     },
     {
       "role": "mentor",
-      "text": "Music has its own volume control. You can keep background music quiet or mute it while leaving sound effects on.",
-      "spoken": "Music has its own volume control. You can keep background music quiet or mute it while leaving sound effects on.",
-      "clip": "DialogueAudio/mentor-93b548f0ee0dab2f9b6c",
-      "duration": 7.5896875,
-      "peak": 0.6506778001785278,
-      "sha256": "15bf58cf147cd4032936eebe9817de82ee3ca3113e981e8a9042cf5f1b84f9b5"
+      "text": "Sound controls effects, feedback and mentor dialogue. Use the slider to set the volume, or click the sound icon to mute or unmute.",
+      "spoken": "Sound controls effects, feedback and mentor dialogue. Use the slider to set the volume, or click the sound icon to mute or unmute.",
+      "clip": "DialogueAudio/mentor-fd7985226b4b7f62d206",
+      "duration": 8.860291666666667,
+      "peak": 0.6467892527580261,
+      "sha256": "c564cac0f754fb00e896208669826cc267416d009ff469035d5cde050a1e8505"
     },
     {
       "role": "mentor",
-      "text": "Choose the ranking shown on your Dashboard: Boss Stage, Tasks Completed, Focus Minutes or Power. This choice does not enable statistics uploads.",
-      "spoken": "Choose the ranking shown on your Dashboard: Boss Stage, Tasks Completed, Focus Minutes or Power. This choice does not enable statistics uploads.",
-      "clip": "DialogueAudio/mentor-158ebfd90e76939d0fb6",
-      "duration": 10.1,
-      "peak": 0.6535854339599609,
-      "sha256": "640565ab2ca50de53dd43c6e11927cacddbbdd068a7ecfea8602f759feca5294"
+      "text": "Music has its own volume and mute controls. Enable Pause music when unfocused to silence background music while you use another app.",
+      "spoken": "Music has its own volume and mute controls. Enable Pause music when unfocused to silence background music while you use another app.",
+      "clip": "DialogueAudio/mentor-26af5b5cb0913db5cafb",
+      "duration": 8.838229166666666,
+      "peak": 0.6588732600212097,
+      "sha256": "7a6d19fe298260d778837a18c8742078bc75471b24dcbc192c03376d8ea16afa"
+    },
+    {
+      "role": "mentor",
+      "text": "Choose which ranking appears on your Dashboard. Pick Chests Opened to show the Equipment Chest ranking. Sharing is managed separately in Account.",
+      "spoken": "Choose which ranking appears on your Dashboard. Pick Chests Opened to show the Equipment Chest ranking. Sharing is managed separately in Account.",
+      "clip": "DialogueAudio/mentor-917e6b5faab7aba39b80",
+      "duration": 10.222041666666666,
+      "peak": 0.6487072706222534,
+      "sha256": "380ef9ed6ee280286749568da0ef9cc268e2792e10ce9c23edf44005575c2126"
     },
     {
       "role": "mentor",
@@ -1142,30 +1187,39 @@
     },
     {
       "role": "mentor",
-      "text": "AI opens your chat connection settings. You can create and complete tasks without an AI connection. Continue to finish and return to Settings.",
-      "spoken": "AI opens your chat connection settings. You can create and complete tasks without an AI connection. Continue to finish and return to Settings.",
-      "clip": "DialogueAudio/mentor-55189d3bb8a41c296c2d",
-      "duration": 10.029395833333334,
-      "peak": 0.6393880248069763,
-      "sha256": "fa7db7ac3f10076f4f5a77ff576a98d32055cce3dc208ad98dcf51a6f323a03d"
+      "text": "Connect ChatGPT in AI to use Chat. Review and confirm suggested tasks or edits, and choose the difficulty yourself. Manual Tasks work offline.",
+      "spoken": "Connect ChatGPT in AI to use Chat. Review and confirm suggested tasks or edits, and choose the difficulty yourself. Manual Tasks work offline.",
+      "clip": "DialogueAudio/mentor-9c8d93760690ecbabc2e",
+      "duration": 10.104395833333333,
+      "peak": 0.646385669708252,
+      "sha256": "f8421bd3065dd7ceb0863e8ceae8d4a7df58331f9bf405277b8e1c7e82b2b48e"
     },
     {
       "role": "mentor",
-      "text": "Unlocks at Lv.2. Complete tasks to grow your cat. You can read the guide in Settings > Help.",
-      "spoken": "Unlocks at Lv.2. Complete tasks to grow your cat. You can read the guide in Settings > Help.",
-      "clip": "DialogueAudio/mentor-02c67f06f6dfd7691b90",
-      "duration": 6.6941041666666665,
-      "peak": 0.6354296207427979,
-      "sha256": "f0cebb58dd7c438f8fd55c04e28b627f2d538923d1c049886d0780553c4aee9a"
+      "text": "Export saves a JSON backup. Import asks before replacing local progress and keeps a recovery copy. Finish active sessions before importing.",
+      "spoken": "Export saves a JSON backup. Import asks before replacing local progress and keeps a recovery copy. Finish active sessions before importing.",
+      "clip": "DialogueAudio/mentor-be2295f54789fad2cf56",
+      "duration": 9.813229166666666,
+      "peak": 0.6489930152893066,
+      "sha256": "84c9a8b80a203ca472a74a301b984a1c6e2d2debe9d9abe96ed7ce9ee0d807e6"
     },
     {
       "role": "mentor",
-      "text": "Unlocks at Lv.5. Complete tasks to grow your cat. You can read the guide in Settings > Help.",
-      "spoken": "Unlocks at Lv.5. Complete tasks to grow your cat. You can read the guide in Settings > Help.",
-      "clip": "DialogueAudio/mentor-3c5da45c544ca94d9095",
-      "duration": 6.695583333333333,
-      "peak": 0.6416071653366089,
-      "sha256": "ac0b58eec5d63fc065a665d30b2b5d090bb15765c5414eb77ec04fd51e9fc825"
+      "text": "Unlocks at Lv.2. Complete tasks to grow your cat. You can read the guide in Settings > Tutorial.",
+      "spoken": "Unlocks at Lv.2. Complete tasks to grow your cat. You can read the guide in Settings > Tutorial.",
+      "clip": "DialogueAudio/mentor-4fa83d3bcb4c7a3b0924",
+      "duration": 6.9602916666666665,
+      "peak": 0.6303744316101074,
+      "sha256": "9b83ef6e7f94bcfdc67fa4bbd8c4fb9b99dc1849a607fea803ec6b1424ab7df4"
+    },
+    {
+      "role": "mentor",
+      "text": "Unlocks at Lv.5. Complete tasks to grow your cat. You can read the guide in Settings > Tutorial.",
+      "spoken": "Unlocks at Lv.5. Complete tasks to grow your cat. You can read the guide in Settings > Tutorial.",
+      "clip": "DialogueAudio/mentor-739f77b0b2599828d988",
+      "duration": 6.96175,
+      "peak": 0.6362430453300476,
+      "sha256": "a9e37ef470ecc876c5e2c2c6bb5aee745b30992a6a4756d85078e59d539f3fa7"
     },
     {
       "role": "mentor",

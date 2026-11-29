@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 
-public enum LeaderboardKind { BossStage, TasksCompleted, FocusMinutes, Power }
+public enum LeaderboardKind { BossStage, TasksCompleted, FocusMinutes, Power, ChestsOpened }
 
 public sealed class LeaderboardSnapshot
 {
@@ -21,13 +21,13 @@ public static class LeaderboardQuery
     public const int Limit = 50;
     public static string Title(LeaderboardKind kind) => kind switch {
         LeaderboardKind.BossStage => "Boss Stage", LeaderboardKind.TasksCompleted => "Tasks Completed",
-        LeaderboardKind.FocusMinutes => "Focus Minutes", _ => "Power" };
+        LeaderboardKind.FocusMinutes => "Focus Minutes", LeaderboardKind.ChestsOpened => "Chests Opened", _ => "Power" };
     public static string Field(LeaderboardKind kind) => kind switch {
         LeaderboardKind.BossStage => "bossStage", LeaderboardKind.TasksCompleted => "totalTasksCompleted",
-        LeaderboardKind.FocusMinutes => "totalFocusMinutes", _ => "power" };
+        LeaderboardKind.FocusMinutes => "totalFocusMinutes", LeaderboardKind.ChestsOpened => "totalChestsOpened", _ => "power" };
     public static long Metric(AccountAggregate row, LeaderboardKind kind) => kind switch {
         LeaderboardKind.BossStage => row.bossStage, LeaderboardKind.TasksCompleted => row.totalTasksCompleted,
-        LeaderboardKind.FocusMinutes => row.totalFocusMinutes, _ => row.power };
+        LeaderboardKind.FocusMinutes => row.totalFocusMinutes, LeaderboardKind.ChestsOpened => row.totalChestsOpened, _ => row.power };
     public static int Compare(AccountAggregate a, AccountAggregate b, LeaderboardKind kind)
     {
         int order = Metric(b, kind).CompareTo(Metric(a, kind));
@@ -36,7 +36,7 @@ public static class LeaderboardQuery
     }
     public static string Display(AccountAggregate row, LeaderboardKind kind) => kind == LeaderboardKind.BossStage
         ? row.bossStage <= 3 ? "Boss " + row.bossStage : "Master " + (row.bossStage - 3)
-        : Metric(row, kind).ToString("N0", CultureInfo.InvariantCulture);
+        : kind == LeaderboardKind.ChestsOpened && !row.hasChestCount ? "—" : Metric(row, kind).ToString("N0", CultureInfo.InvariantCulture);
     static string Order(string field, string direction) => "{\"field\":{\"fieldPath\":" + AccountRest.Quote(field) + "},\"direction\":" + AccountRest.Quote(direction) + "}";
     static string Base(LeaderboardKind kind) => "{\"from\":[{\"collectionId\":\"leaderboard\"}],\"orderBy\":[" + Order(Field(kind), "DESCENDING") +
         (kind == LeaderboardKind.Power ? "," + Order("catLevel", "DESCENDING") : "") + "," + Order("playerId", "ASCENDING") + "]";

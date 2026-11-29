@@ -40,7 +40,7 @@ public sealed class LeaderboardPlayerUI : MonoBehaviour, IPointerClickHandler
         {
             var slot = (EquipmentSlot)i; var definition = EquipmentRules.Find(player.EquipmentId(slot));
             int level = player.EquipmentLevel(slot);
-            informationControls[i+5].GetComponent<ControlHint>().enabled=definition==null;
+            informationControls[i + metrics.Length + 1].GetComponent<ControlHint>().enabled=definition==null;
             equipmentLevels[i].text = definition == null ? (player.HasEquipment ? "—" : "?") : "Lv. " + level.ToString("N0");
             equipmentNames[i].text = !player.HasEquipment ? "Not shared yet" : definition == null ? "No equipment" : definition.Name;
             equipmentDetails[i].text = definition == null ? EquipmentRules.SlotName(slot) :

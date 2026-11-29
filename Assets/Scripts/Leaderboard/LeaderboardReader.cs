@@ -66,6 +66,8 @@ public sealed class LeaderboardReader : ILeaderboardSource
         if (!ReadOkay(response, result)) yield break;
         if (!LeaderboardQuery.ParseRows(response.body, project, out var top, out string time) || top.Count > LeaderboardQuery.Limit)
         { result.message = "The ranking response could not be read. Please retry."; yield break; }
+        if (result.kind == LeaderboardKind.ChestsOpened && top.Exists(row => !row.hasChestCount))
+        { result.message = "The ranking response could not be read. Please retry."; yield break; }
         for (int i = 1; i < top.Count; i++) if (LeaderboardQuery.Compare(top[i - 1], top[i], result.kind) >= 0)
         { result.message = "The ranking order could not be verified. Please retry."; yield break; }
         result.leaders.AddRange(top); result.readTime = time; result.success = true;
@@ -78,6 +80,8 @@ public sealed class LeaderboardReader : ILeaderboardSource
         if (!LeaderboardQuery.ParseRows(response.body, project, out var own, out _) || own.Count > 1 || (own.Count == 1 && own[0].playerId != uid))
         { result.ownMessage = "Your rank could not be read. Please retry."; yield break; }
         if (own.Count == 0) yield break;
+        if (result.kind == LeaderboardKind.ChestsOpened && !own[0].hasChestCount)
+        { result.ownMessage = "Sync from Account to publish your chest count."; yield break; }
         yield return http.Send(LeaderboardQuery.Url(project, true), "POST", LeaderboardQuery.Rank(result.kind, own[0], time), "application/json", token, r => response = r);
         if (!ReadOkay(response, result, true)) yield break;
         if (!LeaderboardQuery.ParseRank(response.body, out long rank) || rank <= top.Count)

@@ -76,6 +76,7 @@ public static class TutorialVerification
         SessionState.SetString(Flag+".folder",folder);SessionState.SetBool(Flag+".before",before);
         SessionState.SetBool(Flag+".intro",intro);SessionState.SetBool(Flag+".introBefore",mode=="intro-before");
         SessionState.SetBool(Flag+".equipment",mode=="equipment");
+        SessionState.SetBool(Flag+".settings",mode=="settings");
         SessionState.SetBool(Flag+".focusAccess",mode=="focus-access");
         var store=Environment.GetEnvironmentVariable("CATQUEST_TASK_TEST_STORE");SessionState.SetBool(Flag+".hadStore",store!=null);SessionState.SetString(Flag+".store",store??"");
         SessionState.SetString(Flag+".scene",AssetDatabase.GetAssetPath(EditorSceneManager.playModeStartScene));
@@ -84,7 +85,7 @@ public static class TutorialVerification
         try{
             File.WriteAllText(folder+"/result.txt",DateTime.UtcNow.ToString("O")+" RUNNING");
             // UI-only runs retain all interaction assertions without invoking unrelated reward rules.
-            if(!before&&!intro&&mode!="equipment"&&mode!="ui"&&mode!="focus-access")TutorialRulesVerification.Run();
+            if(!before&&!intro&&mode!="equipment"&&mode!="settings"&&mode!="ui"&&mode!="focus-access")TutorialRulesVerification.Run();
             Environment.SetEnvironmentVariable("CATQUEST_TASK_TEST_STORE",Path.GetFullPath(folder+"/save.json"));
 
             EditorSceneManager.playModeStartScene=AssetDatabase.LoadAssetAtPath<SceneAsset>(intro?"Assets/Scenes/IntroStory.unity":"Assets/Scenes/CharacterHome.unity");
@@ -127,6 +128,13 @@ public static class TutorialVerification
         ExecuteEvents.ExecuteHierarchy(hit,new PointerEventData(EventSystem.current){button=PointerEventData.InputButton.Left},ExecuteEvents.pointerClickHandler);
     }
     static void FinishSpeech(TutorialController tutorial) { if(tutorial.IsTyping) Click((RectTransform)tutorial.typingShield.transform); }
+    static void CheckChestRankingDialogue(TutorialController tutorial)
+    {
+        string text = tutorial.dialogue.body.text;
+        var voice = DialogueAudioLibrary.Find(text, false);
+        Check(text.Contains("Chests Opened") && voice != null && Resources.Load<AudioClip>(voice.clip),
+            "Chest ranking tutorial text or matching mentor clip is missing");
+    }
     static IEnumerator BackAndReturn(TutorialController tutorial,string previous,string current,bool targetAdvance=false)
     {
         FinishSpeech(tutorial);
@@ -261,6 +269,29 @@ public static class TutorialVerification
         Check(AppSettings.Normalize(JsonUtility.FromJson<AppSettings>("{\"musicVolume\":0}")).musicVolume==0,
             "Existing muted music setting changed");
         yield return 2;
+        if(SessionState.GetBool(Flag+".settings",false)) {
+            var originalSettings = JsonUtility.ToJson(service.Settings);
+            foreach(var size in new[]{new Vector2Int(1920,1080),new Vector2Int(1280,720)}) {
+                Resolution(size.x,size.y);yield return .4;
+                tutorial.OpenTopic(5);yield return .3;
+                for(int step=0;step<10;step++) {
+                    Check(tutorial.CurrentTopic=="help-settings-"+step,"Missing Settings step "+step);
+                    FinishSpeech(tutorial);VerifyDialogueLayout(tutorial);
+                    if(step==3) CheckChestRankingDialogue(tutorial);
+                    var anchor = tutorial.CurrentTarget;
+                    Check(anchor && anchor.IsChildOf(tutorial.settings.settingsPage.transform)
+                        && Hit(anchor)==tutorial.spotlight.gameObject,"Settings explanation must block input: "+step);
+                    Check(!tutorial.card.rect.Overlaps(Bounds(anchor,tutorial.card)),"Settings dialogue overlaps target: "+step);
+                    Capture("settings-"+step+"-"+size.x);yield return .25;
+                    tutorial.Continue();yield return .2;
+                }
+                Check(tutorial.settings.gameObject.activeSelf && !tutorial.settings.TutorialOwnsInput
+                    && !tutorial.panel.activeSelf,"Settings must be usable after the guide");
+                tutorial.settings.Close();
+            }
+            Check(JsonUtility.ToJson(service.Settings)==originalSettings,"Settings guide modified preferences");
+            yield break;
+        }
         if(SessionState.GetBool(Flag+".focusAccess",false)) {
             var accessFlow = FocusAccess(tutorial, nav, manager);
             while(accessFlow.MoveNext()) yield return accessFlow.Current;
@@ -271,6 +302,17 @@ public static class TutorialVerification
             foreach(var delay in TaskCalendarPlayVerification.Await(SqlitePlayVerificationSupport.FixtureAsync(data=>{data.equipmentUnlocked=true; })))yield return delay;
             tutorial.SendMessage("OnApplicationFocus",true);
             tutorial.OpenTopic(2); yield return .5;
+            FinishSpeech(tutorial);
+            VerifyDialogueLayout(tutorial); Capture("daily-missions"); yield return .3;
+            tutorial.Continue(); yield return .2;
+            Check(tutorial.CurrentTopic=="help-inbox", "Rewards guide skipped Inbox");
+            FinishSpeech(tutorial);
+            var inboxBack=BackAndReturn(tutorial,"help-rewards","help-inbox");
+            while(inboxBack.MoveNext()) yield return inboxBack.Current;
+            foreach(var size in new[]{new Vector2Int(1920,1080),new Vector2Int(1280,720)}) {
+                Resolution(size.x,size.y);yield return .3;VerifyDialogueLayout(tutorial);
+                Capture("inbox-"+size.x);yield return .3;
+            }
             FinishSpeech(tutorial); tutorial.Continue(); yield return .5;
             Check(tutorial.CurrentTopic=="equipment-open", "Missing equipment navigation explanation");
             FinishSpeech(tutorial); tutorial.Continue(); yield return .5;
@@ -321,9 +363,13 @@ public static class TutorialVerification
             }
             Check(service.Tutorial.read.Contains("equipment")&&!tutorial.panel.activeSelf,"Equipment guide did not finish");
             Check(fixtureSnapshot.fishCoins==coins&&fixtureSnapshot.equipment.Count==count,"Equipment guide changed inventory/currency");
-            tutorial.OpenTopic(2); yield return .4; FinishSpeech(tutorial); tutorial.Continue(); yield return .4;
+            tutorial.OpenTopic(2); yield return .4; FinishSpeech(tutorial); tutorial.Continue(); yield return .2;
+            FinishSpeech(tutorial); tutorial.Continue(); yield return .4;
             Check(tutorial.CurrentTopic=="equipment-step-0","Help did not restart equipment guide");
-            tutorial.Skip(); Check(!tutorial.spotlight.gameObject.activeSelf,"Skip did not release spotlight");
+            tutorial.Skip();
+            foreach(var delay in TaskCalendarPlayVerification.Await(service.FlushAsync()))yield return delay;
+            yield return .2;
+            Check(service.Tutorial.dismissed && !tutorial.spotlight.gameObject.activeSelf,"Skip did not release spotlight after saving");
             File.WriteAllText(Folder+"/checks.txt","PASS: seven equipment steps, Back pointer/keyboard/rapid boundary navigation, hover/press/release/disabled/focus-reset feedback, failed-save recovery, read-only targets, text bounds at 1920x1080/1280x720/1024x768/2560x1080, sidebar states, saved progress reload, focus loss/resume, completion, Help replay, Skip, unchanged currency/inventory, sliced highlights.");
             yield break;
         }
@@ -396,6 +442,9 @@ public static class TutorialVerification
             Visible((RectTransform)tutorial.next.transform);Visible((RectTransform)tutorial.skip.transform);
         }
         if(tutorial.IsTyping)tutorial.Continue();Capture("task-checkbox");yield return .3;tutorial.Continue();yield return .5;
+        Check(tutorial.CurrentTopic=="task-page-28","Quick-add options explanation missing");
+        FinishSpeech(tutorial); VerifyDialogueLayout(tutorial);
+        tutorial.Continue();yield return .3;
         var tasksBeforeMenu = JsonUtility.ToJson(fixtureSnapshot);
         for(int menuStep=9;menuStep<=26;menuStep++) {
             Check(tutorial.CurrentTopic=="task-page-"+menuStep,"Missing menu explanation: "+menuStep);
@@ -446,6 +495,16 @@ public static class TutorialVerification
             if(stepIndex==4)tutorial.Continue();else {Check(!tutorial.next.interactable,"Action step allowed Continue bypass");Click(tutorial.CurrentTarget);}
             yield return .5;
         }
+        Check(tutorial.CurrentTopic=="task-page-27","Task Calendar explanation missing");
+        FinishSpeech(tutorial);
+        Check(tutorial.CurrentTarget==(RectTransform)tutorial.tasks.calendar.calendarMode.transform
+            && !tutorial.tasks.calendar.Active && Hit(tutorial.CurrentTarget)==tutorial.spotlight.gameObject,
+            "Calendar explanation must highlight the switch without changing views");
+        foreach(var size in new[]{new Vector2Int(1920,1080),new Vector2Int(1280,720)}) {
+            Resolution(size.x,size.y);yield return .3;VerifyDialogueLayout(tutorial);
+            Capture("task-calendar-"+size.x);yield return .3;
+        }
+        tutorial.Continue();yield return .3;
         Check(tutorial.CurrentTopic=="task-page-8","Task History explanation missing");
         FinishSpeech(tutorial);Click(tutorial.CurrentTarget);yield return .5;
         Check(service.Tutorial.taskStep==4&&fixtureSnapshot.history.Count==0,"Task guide fabricated completion");
@@ -475,7 +534,7 @@ public static class TutorialVerification
         Check(tutorial.CurrentTopic=="focus-step-0","Focus skipped Pomodoro introduction");
         SpotlightBlocks(tutorial,nav.buttons[(int)MainMenuPage.Dashboard]);
         yield return 1;Check(tutorial.CurrentTopic=="focus-step-0","Focus advanced without Continue");
-        for(int stepIndex=0;stepIndex<=6;stepIndex++)
+        foreach(int stepIndex in new[]{0,1,2,3,4,5,7,8,6})
         {
             Check(tutorial.CurrentTopic=="focus-step-"+stepIndex,"Focus step order incorrect: "+stepIndex);
             yield return 6;
@@ -484,6 +543,14 @@ public static class TutorialVerification
             Check(!tutorial.dialogue.body.isTextOverflowing,"Focus text overflow at "+stepIndex);
             Check(tutorial.next.gameObject.activeSelf==(stepIndex!=6) && tutorial.back.gameObject.activeSelf==(stepIndex>0),"Focus navigation visibility");
             if(stepIndex==1) {var reverse=BackAndReturn(tutorial,"focus-step-0","focus-step-1");while(reverse.MoveNext())yield return reverse.Current;}
+            if(stepIndex==6) {var reverse=BackAndReturn(tutorial,"focus-step-8","focus-step-6");while(reverse.MoveNext())yield return reverse.Current;}
+            if(stepIndex==7 || stepIndex==8) {
+                Check(tutorial.CurrentTarget && Hit(tutorial.CurrentTarget)==tutorial.spotlight.gameObject,"Focus explanation must highlight its control without activating it: "+stepIndex);
+                foreach(var size in new[]{new Vector2Int(1920,1080),new Vector2Int(1280,720)}) {
+                    Resolution(size.x,size.y);yield return .3;VerifyDialogueLayout(tutorial);
+                    Capture("focus-extra-"+stepIndex+"-"+size.x);yield return .3;
+                }
+            }
             Capture("focus-step-"+stepIndex);yield return .3;
             if(stepIndex==0) {
                 foreach(var size in new[]{new Vector2Int(1920,1080),new Vector2Int(1280,720),new Vector2Int(1024,768),new Vector2Int(2560,1080)}) {
@@ -643,6 +710,7 @@ public static class TutorialVerification
                 +" topic="+tutorial.CurrentTopic+" dismissed="+service.Tutorial.dismissed
                 +" read="+string.Join(",",service.Tutorial.read)+" rewards="+tutorial.rewards.IsAnimating);
             FinishSpeech(tutorial);
+            if(page==MainMenuPage.Leaderboard) CheckChestRankingDialogue(tutorial);
             foreach(var size in new[]{new Vector2Int(1920,1080),new Vector2Int(1280,720),new Vector2Int(1024,768),new Vector2Int(2560,1080)}) {
                 Resolution(size.x,size.y);yield return .4;
                 foreach(bool expanded in new[]{false,true}) {

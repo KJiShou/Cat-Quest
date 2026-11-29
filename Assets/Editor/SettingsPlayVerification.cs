@@ -473,7 +473,7 @@ public static class SettingsPlayVerification
                 Click(tutorial.topics[5]); yield return .2;
                 var originalSettings = JsonUtility.ToJson(service.Settings);
                 RectTransform previousTarget = null;
-                for (int step = 0; step < 9; step++) {
+                for (int step = 0; step < 10; step++) {
                     Check(tutorial.CurrentTopic == "help-settings-" + step, "Settings explanation did not advance: step=" + step + ", actual=" + tutorial.CurrentTopic + ", focus=" + Application.isFocused);
                     tutorial.CompleteTyping(); yield return .2;
                     Check(ui.gameObject.activeInHierarchy && ui.CurrentView == "Settings" && ui.TutorialOwnsInput, "Settings UI must stay visible under the guide");
@@ -1013,19 +1013,19 @@ public static class SettingsPlayVerification
                     Capture("ranking-" + kind + "-" + suffix); yield return .15;
                 }
                 ui.Close(); yield return .2;
-                Capture("dashboard-ranking-power-" + suffix); yield return .15;
+                Capture("dashboard-ranking-chests-" + suffix); yield return .15;
                 Click(preview.viewAll); yield return .2;
-                Check(nav.CurrentPage == MainMenuPage.Leaderboard && preview.fullPanel.CurrentKind == LeaderboardKind.Power, "View All did not follow Dashboard preference");
+                Check(nav.CurrentPage == MainMenuPage.Leaderboard && preview.fullPanel.CurrentKind == LeaderboardKind.ChestsOpened, "View All did not follow Dashboard preference");
                 nav.ShowPage(MainMenuPage.Dashboard); yield return .2;
                 Click(launcher.GetComponent<Button>()); yield return .2;
-                Check(((Image)ui.dashboardRankings[3].targetGraphic).sprite == ui.rankingSelected, "Reopening Settings lost selection");
+                Check(((Image)ui.dashboardRankings[(int)LeaderboardKind.ChestsOpened].targetGraphic).sprite == ui.rankingSelected, "Reopening Settings lost selection");
                 // A late callback from a cancelled category must not replace the new one.
                 rankingSource.hold = true;
                 Click(ui.dashboardRankings[0]); yield return .15; var late = rankingSource.pending;
                 rankingSource.hold = false; Click(ui.dashboardRankings[2]); yield return .2;
                 late?.Invoke(RankingFixture.Result(LeaderboardKind.BossStage));
                 Check(preview.CurrentKind == LeaderboardKind.FocusMinutes && preview.rows[0].score.text == LeaderboardQuery.Display(RankingFixture.Row, LeaderboardKind.FocusMinutes), "Cancelled category overwrote the selected ranking");
-                checks.Add("PASS " + suffix + ": four exclusive Dashboard ranking choices, local save/reload, heading/score/icon refresh, View All routing, reopen, duplicate submit, cancelled response rejection and shared button feedback.");
+                checks.Add("PASS " + suffix + ": five exclusive Dashboard ranking choices, local save/reload, heading/score/icon refresh, View All routing, reopen, duplicate submit, cancelled response rejection and shared button feedback.");
                 preview.SetSource(null);
 
                 context = suffix + " Dashboard component switches";
@@ -1344,7 +1344,7 @@ public static class SettingsPlayVerification
     {
         public LeaderboardKind last; public int loads; public bool hold;
         public Action<LeaderboardSnapshot> pending;
-        public static AccountAggregate Row => new AccountAggregate { playerId="ranking-fixture",playerName="Mochi",bossStage=8,totalTasksCompleted=123,totalFocusMinutes=456,power=789,catLevel=10 };
+        public static AccountAggregate Row => new AccountAggregate { playerId="ranking-fixture",playerName="Mochi",bossStage=8,totalTasksCompleted=123,totalFocusMinutes=456,power=789,catLevel=10,hasChestCount=true,totalChestsOpened=11 };
         public static LeaderboardSnapshot Result(LeaderboardKind kind)
         {
             var result=new LeaderboardSnapshot{kind=kind,success=true};

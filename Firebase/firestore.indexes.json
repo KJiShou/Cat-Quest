@@ -16,6 +16,10 @@
       { "fieldPath": "power", "order": "DESCENDING" },
       { "fieldPath": "catLevel", "order": "DESCENDING" },
       { "fieldPath": "playerId", "order": "ASCENDING" }
+    ] },
+    { "collectionGroup": "leaderboard", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "totalChestsOpened", "order": "DESCENDING" },
+      { "fieldPath": "playerId", "order": "ASCENDING" }
     ] }
   ],
   "fieldOverrides": []

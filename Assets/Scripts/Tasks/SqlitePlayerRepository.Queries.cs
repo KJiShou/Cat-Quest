@@ -251,6 +251,9 @@ public sealed partial class SqlitePlayerRepository
         double seconds = database.ExecuteScalar<double>("SELECT focusSeconds FROM cq_totals WHERE id=1");
         if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0 || seconds / 60 >= long.MaxValue) throw new PlayerCommandException("Focus statistics exceed the supported range.");
         result.totalFocusMinutes = (long)Math.Floor(seconds / 60);
+        // Committed loot receipts are keyed by request ID. A ten-draw has one receipt worth ten chests.
+        result.totalChestsOpened = database.DeferredQuery<SqlitePlayerSchema.Row>("SELECT payload FROM cq_LootReceipts")
+            .Sum(row => (long)JsonUtility.FromJson<LootReceipt>(row.payload).count);
         return result;
     });
 }

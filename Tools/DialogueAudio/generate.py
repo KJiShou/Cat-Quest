@@ -26,7 +26,7 @@ def lines():
         value = json.loads('"'+match[1]+'"')
         if len(value) >= 25 and ' ' in value and value[-1] in '.!?' and not value.startswith((' ', '.')):
             result.append(('mentor', value))
-    suffix = '. Complete tasks to grow your cat. You can read the guide in Settings > Help.'
+    suffix = '. Complete tasks to grow your cat. You can read the guide in Settings > Tutorial.'
     result.extend(('mentor', f'Unlocks at Lv.{level}'+suffix) for level in (2,5))
     result.append(('mentor', '{error} Your tasks are safe. Try again.'))
     return list(dict.fromkeys(result))

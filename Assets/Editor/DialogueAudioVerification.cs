@@ -399,7 +399,7 @@ public static class DialogueAudioVerification
         Check(service.Tutorial.dismissed && !Voice(audio).clip, "Skip tutorial stops voice");
         tutorial.SendMessage("OnApplicationFocus", true);
         tutorial.OpenTopic(5);
-        for(int step = 0; step < 9; step++) {
+        for(int step = 0; step < 10; step++) {
             yield return .2;
             Check(tutorial.CurrentTopic == "help-settings-" + step, "Settings guide step " + step);
             var line = DialogueAudioLibrary.Find(tutorial.dialogue.body.text, false);
@@ -420,6 +420,8 @@ public static class DialogueAudioVerification
         Check(!tutorial.panel.activeSelf && !Voice(audio).clip, "Skipping Settings guide stops voice");
         yield return Command(FixtureAsync(data => data.equipmentUnlocked = true));
         tutorial.OpenHelp();tutorial.OpenTopic(2);yield return .2;tutorial.CompleteTyping();tutorial.Continue();yield return .2;
+        Check(tutorial.CurrentTopic=="help-inbox" && Voice(audio).isPlaying,"Inbox explanation plays mentor voice");
+        tutorial.CompleteTyping();tutorial.Continue();yield return .2;
         if(tutorial.CurrentTopic=="equipment-open") {
             Check(Voice(audio).isPlaying,"Equipment navigation explanation has a voice");
             tutorial.CompleteTyping();tutorial.Continue();yield return .2;
@@ -479,6 +481,13 @@ public static class DialogueAudioVerification
         tutorial.GoBack();yield return .2;tutorial.CompleteTyping();tutorial.Continue();yield return .2;
         Check(tutorial.CurrentTopic=="focus-step-5" && Voice(audio).clip==Resources.Load<AudioClip>(ticketRule.clip)
             && Voice(audio).isPlaying,"Revisiting the Focus rule restarts its matching voice");
+        foreach(int step in new[]{7,8}) {
+            tutorial.CompleteTyping(); tutorial.Continue(); yield return .2;
+            var extra = DialogueAudioLibrary.Find(tutorial.dialogue.body.text, false);
+            Check(tutorial.CurrentTopic=="focus-step-"+step && extra!=null
+                && Voice(audio).clip==Resources.Load<AudioClip>(extra.clip) && Voice(audio).isPlaying,
+                "Additional Focus step "+step+" plays its matching mentor voice");
+        }
         tutorial.Skip(); yield return Ui(service);
         Check(!Voice(audio).clip && focus.Phase==focusPhase && focus.SessionId==focusSession,
             "Skipping the Focus rule stops voice without starting or ending a real session");

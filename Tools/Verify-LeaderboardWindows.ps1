@@ -24,7 +24,7 @@ try{
   $info=Get-Content (Join-Path $out 'process.json') -Raw|ConvertFrom-Json;$player=Get-Process -Id $info.pid
   $end=[DateTime]::UtcNow.AddSeconds(40)
   do{$state=State;if($state -and $state.ready){break};if([DateTime]::UtcNow -gt $end){throw 'Player did not become ready'};Start-Sleep -Milliseconds 200}while($true)
-  foreach($kind in @('BossStage','TasksCompleted','FocusMinutes','Power')){
+  foreach($kind in @('BossStage','TasksCompleted','FocusMinutes','Power','ChestsOpened')){
    Command 'preview' $kind;Start-Sleep -Seconds 1;Command 'capture';Start-Sleep -Seconds 1
    $state=State;Check ($state.presentationWarnings -eq 0) "$suffix ${kind}: no presentation warnings"
    Check (-not $state.developmentConsoleVisible) "$suffix ${kind}: Development Console remains closed"

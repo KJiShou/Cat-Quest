@@ -169,7 +169,7 @@ public static class SettingsVerification
             Check(ui.notifications && ui.sound && ui.music && ui.tagRowTemplate && ui.tagTintSprite && ui.googleSignIn,"Settings controls not bound");
             Check(ui.colorButtons.Length==TagColors.Palette.Length && ui.tagName.characterLimit==30,"Tag palette or name limit differs from domain");
             Check(ui.sound.minValue==0 && ui.sound.maxValue==1 && ui.music.minValue==0 && ui.music.maxValue==1,"Volume ranges wrong");
-            Check(ui.dashboardRankings.Length==4 && ui.dashboardRankings.All(button=>button && button.GetComponent<JuicyButton>()) && ui.rankingNormal && ui.rankingSelected,"Dashboard ranking selector bindings missing");
+            Check(ui.dashboardRankings.Length==Enum.GetValues(typeof(LeaderboardKind)).Length && ui.dashboardRankings.All(button=>button && button.GetComponent<JuicyButton>()) && ui.rankingNormal && ui.rankingSelected,"Dashboard ranking selector bindings missing");
             foreach(var toggle in new[]{ui.showDashboardTasks,ui.showDashboardDailyRewards,ui.showDashboardFocus,ui.showDashboardRanking,ui.showDashboardCharacter})
                 Check(toggle && toggle.GetComponent<SettingsToggleVisual>() && !toggle.group,"Dashboard visibility switch missing or not independent");
             foreach(var visual in ui.GetComponentsInChildren<SettingsToggleVisual>(true))Check(visual.onColor.b>visual.onColor.r && visual.handleOnColor.b>visual.handleOnColor.r && visual.handleOffColor.b>visual.handleOffColor.r,"Switch theme is not blue");
