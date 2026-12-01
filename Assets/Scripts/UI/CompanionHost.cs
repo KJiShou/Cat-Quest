@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
 
@@ -198,6 +199,8 @@ public sealed class CompanionHost : MonoBehaviour
         lastSnapshot = new CompanionState {
             requestId=requestId, accepted=accepted,
             reduceMotion=service.ReduceMotion,
+            focusTags=focus.Options.tagIds.Count == 0 ? null :
+                service.TagCatalog.Where(tag => focus.Options.tagIds.Contains(tag.id)).ToArray(),
             equipmentAuraTier=auraTier,equipmentAuraPieces=auraPieces,
             equippedWeaponId=service.EquippedItem(EquipmentSlot.Weapon),
             ownerId=OwnerId,sessionId=focus.SessionId ?? "",

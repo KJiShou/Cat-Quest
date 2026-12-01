@@ -15,6 +15,9 @@ public sealed class CompanionWindowUI : MonoBehaviour, ICanvasRaycastFilter
     [Serializable] public sealed class ViewState { public string lastAck; public bool lastAccepted,reduceMotion,nativeVisible; public int sentCommands,snapshots,connections,ackCount,resizeStarts,resizeFrames,lastResizeEdge; public bool nativeResizeInstalled; public string[] edgeTargets; public string selected; public bool keyboard; public FeedbackState[] feedback; public int width,height,fish,auraTier,auraPieces;public bool connected,compact,controls,training,noPlayerStore,pinned,cancelPrompt;public string timer,phase,animationState,ninjaSprite,acornSprite,playerName;public float animationTime,controlAlpha;public Vector3 sceneCameraPosition;public string utc;public int frameCount;public long cameraRenders,textureCameraRenders;public CameraCount[] cameras; }
     public FocusScenePreview preview;
     public TMP_Text timer,title;
+    [SerializeField] GameObject focusTagTemplate;
+    [SerializeField] Sprite focusTagTintSprite;
+    readonly List<(Image background, TMP_Text label)> focusTagChips = new();
     public RectTransform controls,header,sceneFrame,dragHandle,timerBacking;
     public RectTransform[] edges=new RectTransform[8];
     public CanvasGroup controlFade;
@@ -249,6 +252,7 @@ public sealed class CompanionWindowUI : MonoBehaviour, ICanvasRaycastFilter
     {
         if(cancelConfirmation&&cancelConfirmation.IsOpen&&(!state.connected||state.phase!=FocusPhase.Focusing||state.sessionId!=confirmingSession))cancelConfirmation.Dismiss();
         title.text=string.IsNullOrWhiteSpace(state.playerName)?"Player":state.playerName.Trim();
+        LayoutHeaderIdentity(lastWidth > 0 ? lastWidth : Screen.width);
         if (state.connected) RefreshTimer();
         timer.color=state.connected?new Color32(29,51,70,255):new Color32(146,91,44,255);
         bool ready=state.phase==FocusPhase.Ready || state.phase==FocusPhase.Finished || state.phase==FocusPhase.Interrupted;
@@ -270,7 +274,7 @@ public sealed class CompanionWindowUI : MonoBehaviour, ICanvasRaycastFilter
         float w=Application.isPlaying?Screen.width:420,h=Application.isPlaying?Screen.height:300;
         const float bar=36;
         Rect(sceneFrame,0,bar,w,h-bar);Rect(header,0,0,w,bar);
-        Rect(title.rectTransform,12,4,w-126,28);title.alignment=TextAlignmentOptions.Center;
+        LayoutHeaderIdentity(w);
         Rect(dragHandle,12,6,w-126,27);
         Rect(pin.transform as RectTransform,w-108,6,30,27);
         Rect(minimize.transform as RectTransform,w-74,6,30,27);
@@ -286,6 +290,66 @@ public sealed class CompanionWindowUI : MonoBehaviour, ICanvasRaycastFilter
         Rect(edges[0],0,corner,edge,h-2*corner);Rect(edges[1],w-edge,corner,edge,h-2*corner);
         Rect(edges[2],corner,0,w-2*corner,edge);Rect(edges[3],0,0,corner,corner);Rect(edges[4],w-corner,0,corner,corner);
         Rect(edges[5],corner,h-edge,w-2*corner,edge);Rect(edges[6],0,h-corner,corner,corner);Rect(edges[7],w-corner,h-corner,corner,corner);
+    }
+    void LayoutHeaderIdentity(float windowWidth)
+    {
+        const float left = 12, gap = 4, moreWidth = 26;
+        float available = Mathf.Max(1, windowWidth - 126);
+        var tags = state.focusTags;
+        int count = available >= 90 && state.connected && focusTagTemplate ? tags?.Length ?? 0 : 0;
+        int named = Mathf.Min(count, available >= 200 ? 2 : 1);
+        bool hasMore = count > named;
+        int visibleChips = named + (hasMore ? 1 : 0);
+        title.alignment = TextAlignmentOptions.Center;
+        title.textWrappingMode = TextWrappingModes.NoWrap;
+        title.overflowMode = TextOverflowModes.Ellipsis;
+        title.richText = false;
+
+        for (int i = visibleChips; i < focusTagChips.Count; i++)
+            focusTagChips[i].background.gameObject.SetActive(false);
+
+        if (named == 0)
+        {
+            Rect(title.rectTransform, left, 4, available, 28);
+            return;
+        }
+
+        float nameWidth = Mathf.Min(Mathf.Ceil(title.GetPreferredValues().x) + 2, available * (available >= 200 ? .42f : .34f));
+        float maxTagWidth = (available - nameWidth - gap * visibleChips - (hasMore ? moreWidth : 0)) / named;
+        float groupWidth = nameWidth;
+        for (int i = 0; i < visibleChips; i++)
+        {
+            if (i == focusTagChips.Count)
+            {
+                var chip = Instantiate(focusTagTemplate, header);
+                var image = chip.GetComponent<Image>();
+                var label = chip.GetComponentInChildren<TMP_Text>(true);
+                TaskUIBuilder.LayoutTag(chip, "", 13, 22);
+                image.raycastTarget = label.raycastTarget = false;
+                label.richText = false;
+                label.overflowMode = TextOverflowModes.Ellipsis;
+                focusTagChips.Add((image, label));
+            }
+
+            var (background, text) = focusTagChips[i];
+            bool overflow = i == named;
+            float padding = overflow ? 2 : 5;
+            TaskUIBuilder.Stretch(text.rectTransform, padding, padding, 1, 1);
+            text.text = overflow ? "+" + (count - named) : tags[i].name;
+            TagColors.Apply(background.gameObject, overflow ? TagColors.DefaultHex : tags[i].colorHex, focusTagTintSprite);
+            float chipWidth = overflow ? moreWidth : Mathf.Min(maxTagWidth, Mathf.Ceil(text.GetPreferredValues().x) + 12);
+            Rect(background.rectTransform, groupWidth + gap, 7, chipWidth, 22);
+            background.gameObject.SetActive(true);
+            groupWidth += gap + chipWidth;
+        }
+
+        float x = left + (available - groupWidth) / 2;
+        Rect(title.rectTransform, x, 4, nameWidth, 28);
+        for (int i = 0; i < visibleChips; i++)
+        {
+            var rect = focusTagChips[i].background.rectTransform;
+            rect.anchoredPosition += new Vector2(x, 0);
+        }
     }
     static void Rect(RectTransform r,float x,float y,float width,float height){r.anchorMin=r.anchorMax=new Vector2(0,1);r.pivot=new Vector2(0,1);r.anchoredPosition=new Vector2(x,-y);r.sizeDelta=new Vector2(width,Mathf.Max(1,height));}
     void Send(string action)

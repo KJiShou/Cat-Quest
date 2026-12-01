@@ -5,6 +5,7 @@ using UnityEngine;
 [Serializable] public sealed class CompanionState : IFocusPresentation
 {
     public string ownerId, sessionId, questTitle, message, playerName;
+    public QuestTag[] focusTags;
     public string requestId;
     public bool accepted;
     public bool reduceMotion;

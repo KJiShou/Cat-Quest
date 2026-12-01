@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 #endif
 
-// Read-only visibility and client-area pointer coordinates for this player.
+// Read-only visibility and client-area information for this player.
 // Focus and IPC keep running while preview cameras are suspended.
 public static class WindowsAppWindow
 {
@@ -34,6 +34,34 @@ public static class WindowsAppWindow
 #endif
         }
     }
+
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+    public static bool TryGetNormalClientSize(out Vector2Int size)
+    {
+        size = default;
+        if (Screen.fullScreenMode != FullScreenMode.Windowed || IsMinimized || window == IntPtr.Zero
+            || IsZoomed(window) || !GetClientRect(window, out var client)
+            || client.right <= 0 || client.bottom <= 0) return false;
+        size = new Vector2Int(client.right, client.bottom);
+        return true;
+    }
+
+    public static Vector2Int FitClientSizeToDisplay(Vector2Int size)
+    {
+        var workArea = Screen.mainWindowDisplayInfo.workArea;
+        if (workArea.width <= 0 || workArea.height <= 0) return size;
+
+        // Budget for the resize border and title bar of Unity's ordinary window.
+        const uint overlappedWindow = 0x00CF0000;
+        var frame = new Rect();
+        _ = IsMinimized; // Resolve the current window before reading its DPI.
+        uint dpi = window == IntPtr.Zero ? 0 : GetDpiForWindow(window);
+        AdjustWindowRectExForDpi(ref frame, overlappedWindow, false, 0, dpi == 0 ? 96u : dpi);
+        return new Vector2Int(
+            Mathf.Clamp(size.x, 1, Mathf.Max(1, workArea.width - (frame.right - frame.left))),
+            Mathf.Clamp(size.y, 1, Mathf.Max(1, workArea.height - (frame.bottom - frame.top))));
+    }
+#endif
 
     public static bool TryGetClientPointer(out Vector2 position, out Vector2 size)
     {
@@ -73,6 +101,9 @@ public static class WindowsAppWindow
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr handle, StringBuilder name, int capacity);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr handle);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr handle);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr handle);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr handle);
+    [DllImport("user32.dll")] static extern bool AdjustWindowRectExForDpi(ref Rect rect, uint style, bool menu, uint extendedStyle, uint dpi);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
     [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr handle, ref Point point);
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr handle, out Rect rect);
