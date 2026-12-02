@@ -87,6 +87,23 @@ public static class ButtonPagesVerification
         }
     }
     static string PathOf(Transform t)=>t.parent?PathOf(t.parent)+"/"+t.name:t.name;
+
+    static void CheckDashboardLighting(MainMenuNavigation nav)
+    {
+        var dashboard = nav.pages[(int)MainMenuPage.Dashboard];
+        var preview = dashboard.GetComponentInChildren<CharacterHomePreview>(true);
+        var lighting = (GameObject)new SerializedObject(preview).FindProperty("previewLighting").objectReferenceValue;
+        if (!lighting || !preview.character || !preview.previewCamera ||
+            preview.GetComponent<RawImage>().raycastTarget)
+            throw new InvalidOperationException("Dashboard sunlight or preview bindings are invalid.");
+
+        foreach (var page in new[] { MainMenuPage.Dashboard, MainMenuPage.CatHome, MainMenuPage.Dashboard })
+        {
+            if (!nav.ShowPage(page) || lighting.activeInHierarchy != (page == MainMenuPage.Dashboard))
+                throw new InvalidOperationException("Dashboard sunlight has incorrect activation on " + page);
+        }
+    }
+
     static IEnumerator Run(){
         failures.Clear();checkedGraphics=checkedButtons=0;
         UnityEngine.SceneManagement.SceneManager.LoadScene("CharacterHome");yield return 2;
@@ -94,6 +111,7 @@ public static class ButtonPagesVerification
         typeof(DashboardRewardPlayVerification).GetMethod("Resolution",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).Invoke(null,new object[]{1280,720});yield return .5;
         var nav=UnityEngine.Object.FindFirstObjectByType<MainMenuNavigation>();var service=GameDataManager.EnsureInstance().Service;
         if(!GameDataManager.Instance.SavePath.Contains("ButtonPagesVerification"))throw new Exception("Isolated save required");
+        CheckDashboardLighting(nav);
         // A page can update navigation while its hierarchy is still inactive.
         var inactiveParent=new GameObject("Inactive navigation regression");inactiveParent.SetActive(false);
         try {

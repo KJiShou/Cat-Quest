@@ -40,6 +40,7 @@ public sealed class CharacterHomePreview : MonoBehaviour
     private bool initialized;
     private PreviewPixels.ResizeGate resizeGate;
     [SerializeField] bool enableParallax;
+    [SerializeField] GameObject previewLighting;
     private CatSceneParallax parallax;
     // Dashboard and Cat Home share the authored forest camera. Disabled pages keep
     // their binding so its original state is captured once, not from another page.
@@ -93,8 +94,13 @@ public sealed class CharacterHomePreview : MonoBehaviour
             cameraBinding.users.Add(this);
         }
         cameraBinding.activeUsers.Add(this);
-        if (cameraBinding.owner && cameraBinding.owner != this) cameraBinding.owner.ResetParallax();
+        if (cameraBinding.owner && cameraBinding.owner != this)
+        {
+            cameraBinding.owner.ResetParallax();
+            cameraBinding.owner.SetLightingActive(false);
+        }
         cameraBinding.owner = this;
+        SetLightingActive(true);
         RefreshCamera(cameraBinding);
     }
 
@@ -103,9 +109,11 @@ public sealed class CharacterHomePreview : MonoBehaviour
         if (!binding.camera) return;
         if (releasing && binding.owner == releasing)
         {
+            releasing.SetLightingActive(false);
             binding.owner = null;
             foreach (var owner in binding.activeUsers)
                 if (owner) { binding.owner = owner; break; }
+            if (binding.owner) binding.owner.SetLightingActive(true);
         }
         if (binding.activeUsers.Count == 0) binding.camera.targetTexture = binding.originalTarget;
         else if (releasing && binding.camera.targetTexture == releasing.texture)
@@ -127,6 +135,7 @@ public sealed class CharacterHomePreview : MonoBehaviour
         binding.users.Remove(this);
         if (binding.users.Count == 0)
         {
+            SetLightingActive(false);
             if (binding.camera) { binding.camera.targetTexture = binding.originalTarget; binding.camera.enabled = binding.originalEnabled; }
             sharedCameras.Remove(binding.camera);
         }
@@ -218,6 +227,11 @@ public sealed class CharacterHomePreview : MonoBehaviour
     private void ResetParallax()
     {
         if (parallax) parallax.ResetOffset();
+    }
+
+    private void SetLightingActive(bool active)
+    {
+        if (previewLighting) previewLighting.SetActive(active);
     }
 
     private void OnDisable()
