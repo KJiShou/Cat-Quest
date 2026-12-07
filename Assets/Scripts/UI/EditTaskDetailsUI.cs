@@ -44,6 +44,9 @@ public class EditTaskDetailsUI : MonoBehaviour
     private string weekdayLabel;
     private int legacyMinuteOfDay;
     private Coroutine pendingSubtaskScroll;
+    private LayoutElement descriptionFieldSize;
+    private string lastDescriptionText;
+    private int lastDescriptionCaret;
     private LayoutElement tagSelectionSize;
     private TMP_InputField submittedSubtask;
 
@@ -59,11 +62,13 @@ public class EditTaskDetailsUI : MonoBehaviour
         float height = formScroll.viewport.rect.height;
         if (Mathf.Abs(formContentMinimum.minHeight - height) > .1f)
             formContentMinimum.minHeight = height;
+        ResizeDescription();
         if (tagSelection.captionText.gameObject.activeSelf && tagSelection.captionText.text != "Add tags...")
             tagSelection.captionText.text = "Add tags...";
         float tagHeight = Mathf.Max(48, LayoutUtility.GetPreferredHeight(tagContent) + 16);
         if (Mathf.Abs(tagSelectionSize.preferredHeight - tagHeight) > .1f)
             tagSelectionSize.preferredHeight = tagHeight;
+        FollowDescriptionCaret();
     }
 
     private void Awake() => Initialize();
@@ -71,6 +76,11 @@ public class EditTaskDetailsUI : MonoBehaviour
     {
         if (initialized) return;
         initialized = true;
+        var descriptionField = description.transform.parent;
+        descriptionFieldSize = descriptionField.GetComponent<LayoutElement>();
+        description.gameObject.AddComponent<TaskDescriptionScroll>().FormScroll = formScroll;
+        // The section takes its height from the label and input frame.
+        descriptionField.parent.GetComponent<LayoutElement>().preferredHeight = -1;
         tagSelectionSize = TaskUIBuilder.Height((RectTransform)tagContent.parent,48);
         tagContent.parent.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
         foreach (var input in GetComponentsInChildren<TMP_InputField>(true)) TaskUIBuilder.BlueCaret(input);
@@ -218,6 +228,70 @@ public class EditTaskDetailsUI : MonoBehaviour
 
     private void UpdateCount(string value) => characterCount.text = value.Length + "/500";
 
+    private void ResizeDescription()
+    {
+        var viewport = description.textViewport;
+        if (viewport.rect.width <= 0) return;
+
+        // The input and viewport both stretch vertically inside the authored frame.
+        float insets = -((RectTransform)description.transform).sizeDelta.y - viewport.sizeDelta.y;
+        var label = description.textComponent;
+        float textHeight = label.preferredHeight;
+        float height = Mathf.Max(descriptionFieldSize.minHeight, Mathf.Ceil(textHeight + insets) + 1);
+        if (descriptionFieldSize.preferredHeight != height)
+            descriptionFieldSize.preferredHeight = height;
+
+        // TMP may have scrolled to the caret before the layout expanded the viewport.
+        Vector2 position = label.rectTransform.anchoredPosition;
+        if (viewport.rect.height >= textHeight && position.y != 0)
+        {
+            label.rectTransform.anchoredPosition = new Vector2(position.x, 0);
+            description.ForceLabelUpdate();
+        }
+    }
+
+    private void FollowDescriptionCaret()
+    {
+        if (!description.isFocused)
+        {
+            lastDescriptionText = null;
+            return;
+        }
+
+        var label = description.textComponent;
+        int caret = description.stringPosition;
+        // Only follow edits or caret movement so the user can scroll while keeping focus.
+        if (lastDescriptionText == label.text && lastDescriptionCaret == caret) return;
+        lastDescriptionText = label.text;
+        lastDescriptionCaret = caret;
+
+        // Resolve the resized input and wrapped text before locating the active line.
+        Canvas.ForceUpdateCanvases();
+        ResizeDescription();
+        label.ForceMeshUpdate();
+        var text = label.textInfo;
+        if (text.characterCount == 0) return;
+
+        int character = 0;
+        while (character < text.characterCount - 1 && text.characterInfo[character].index < caret)
+            character++;
+        var line = text.lineInfo[text.characterInfo[character].lineNumber];
+
+        var viewport = formScroll.viewport;
+        float hiddenHeight = formScroll.content.rect.height - viewport.rect.height;
+        if (hiddenHeight <= 0) return;
+
+        const float padding = 6;
+        float top = viewport.InverseTransformPoint(label.rectTransform.TransformPoint(new Vector3(0, line.ascender))).y;
+        float bottom = viewport.InverseTransformPoint(label.rectTransform.TransformPoint(new Vector3(0, line.descender))).y;
+        float shift = bottom < viewport.rect.yMin + padding ? viewport.rect.yMin + padding - bottom
+            : top > viewport.rect.yMax - padding ? viewport.rect.yMax - padding - top : 0;
+        if (Mathf.Abs(shift) < .1f) return;
+
+        formScroll.StopMovement();
+        formScroll.verticalNormalizedPosition = Mathf.Clamp01(formScroll.verticalNormalizedPosition - shift / hiddenHeight);
+    }
+
     private void UpdateDifficulty(int value)
     {
         difficultyBadge.sprite = difficultySprites[value];
@@ -277,6 +351,7 @@ public class EditTaskDetailsUI : MonoBehaviour
     }
     private void OnDisable()
     {
+        lastDescriptionText = null;
         submittedSubtask = null;
         if (pendingSubtaskScroll != null) StopCoroutine(pendingSubtaskScroll);
         pendingSubtaskScroll = null;
