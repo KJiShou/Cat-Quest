@@ -27,6 +27,8 @@ using UnityEngine;
             if (!Path.IsPathRooted(request.outputDirectory)) throw new ArgumentException("An absolute output directory is required.");
             string output = Path.GetFullPath(request.outputDirectory);
             if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any()) throw new IOException("Use an empty production build directory.");
+            if (!request.development && !AppUpdateBuild.HasLeaderboardConfiguration())
+                throw new InvalidOperationException("Windows release requires a valid leaderboard configuration at " + AppUpdateBuild.AccountConfigPath + ". See Firebase/SETUP.md.");
             Directory.CreateDirectory(output);
             if(!string.IsNullOrWhiteSpace(request.verificationProductName)) {
                 if(!request.development || !request.restoreVersion || request.verificationProductName==priorProduct)throw new ArgumentException("Verification product name requires an isolated Development build and settings restoration.");

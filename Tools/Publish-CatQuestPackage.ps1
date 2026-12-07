@@ -10,6 +10,9 @@ $output = [IO.Path]::GetFullPath($OutputDirectory)
 if ($output.StartsWith($build.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase) -or $output -eq $build) { throw 'Output must be outside the build directory.' }
 $identity = Get-Content -LiteralPath (Join-Path $build 'catquest-build.json') -Raw | ConvertFrom-Json
 if ($identity.development -and !$AllowDevelopmentBuild) { throw 'Development builds cannot be published. Build a release player first.' }
+if (!$identity.development -and $identity.leaderboardConfigured -ne $true) {
+    throw 'Windows release is missing verified leaderboard configuration. Follow Firebase/SETUP.md and rebuild before packaging.'
+}
 $version = [string]$identity.version
 if ($version -notmatch '^\d+\.\d+(\.\d+){0,2}$') { throw 'Use a numeric release version, for example 1.2.1.' }
 # Read a plain string: Windows PowerShell attaches provider metadata to

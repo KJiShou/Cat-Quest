@@ -9,6 +9,14 @@ using UnityEngine;
 // Every Windows build gets the same helper and build identity. Publishing remains explicit.
 public sealed class AppUpdateBuild : IPostprocessBuildWithReport
 {
+    internal const string AccountConfigPath = "Assets/Resources/AccountConnectionConfig.asset";
+
+    internal static bool HasLeaderboardConfiguration()
+    {
+        var config = AssetDatabase.LoadAssetAtPath<AccountConnectionConfig>(AccountConfigPath);
+        return config != null && config.IsConfigured;
+    }
+
     public int callbackOrder => 1000;
     public void OnPostprocessBuild(BuildReport report)
     {
@@ -27,7 +35,12 @@ public sealed class AppUpdateBuild : IPostprocessBuildWithReport
             if(!process.WaitForExit(60000)) {process.Kill();throw new BuildFailedException("Updater compilation timed out.");}
             if(process.ExitCode!=0) throw new BuildFailedException(stdout.Result+stderr.Result);
         }
-        File.WriteAllText(Path.Combine(output,"catquest-build.json"),JsonUtility.ToJson(new BuildIdentity {version=PlayerSettings.bundleVersion,productName=PlayerSettings.productName,development=(report.summary.options&BuildOptions.Development)!=0}));
+        File.WriteAllText(Path.Combine(output, "catquest-build.json"), JsonUtility.ToJson(new BuildIdentity {
+            version = PlayerSettings.bundleVersion,
+            productName = PlayerSettings.productName,
+            development = (report.summary.options & BuildOptions.Development) != 0,
+            leaderboardConfigured = HasLeaderboardConfiguration()
+        }));
     }
-    [Serializable] public sealed class BuildIdentity { public string version, productName; public bool development; }
+    [Serializable] public sealed class BuildIdentity { public string version, productName; public bool development, leaderboardConfigured; }
 }
