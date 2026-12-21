@@ -4,13 +4,8 @@
 
 Source: Cat Quest.pdf sections 4.4.8, 4.5.4, Tables 4.6-4.8, 4.5.5 and 4.6.4 (PDF pages 58, 62-67, 75).
 
-- Three deterministic Boss sets, each with Weapon (ATK), Armour (DEF), Head Accessory (ASPD).
-- Level 1 on acquisition. Weapon/body bonus = 2T + 0.5(E - 1). Head bonus = 0.05T + 0.01(E - 1).
-- Upgrade E to E+1 costs 10+5E Fish, capped by Cat Level. All changes persist atomically. Upgrade request receipts make retries idempotent.
-- Two-piece bonus is 5T percent of level-derived maximum HP, rounded half upward. Three pieces retain this and add T ATK, T DEF and 0.02T ASPD. Mixed sets do not combine.
-- Final stats drive battle damage and actual attack intervals. Confirmed attempts snapshot both final stats and equipped items/levels. Equipment changes are blocked during running battles.
-- Normal Boss victories 5/10/15 unlock the fixed Weapon/Body/Head rewards respectively. Claims grant no Fish. Later wins after the full set grant the existing post-set rewards.
-- Schema 5 preserves task/focus/currency/Boss progress and outstanding mastery claims, adds inventory/equipped IDs/upgrade receipts and permanent equipment unlock.
+Equipment formulas and slot definitions live in [EquipmentRules](Assets/Scripts/Equipment/EquipmentRules.cs). [Equipment verification](Assets/Editor/EquipmentVerification.cs) covers mastery claims, upgrades, retries and battle snapshots.
+
 - Compatibility with the existing two independent Daily Reward cards: claiming either card unlocks equipment permanently. This implements first-Daily-Reward access without changing the established reward system.
 - Cat Home shows the forest/cat preview, three slots below it (weapon, armour, helmet), authoritative HP/ATK/DEF/ASPD values with separate gear bonuses and a Power badge, and a square inventory grid. Four filters: All, Helmet, Weapon, Equipment. No capacity or selling UI. Stage armour bars open claim dialogs directly on Boss. There are no claims in Cat Home. Dashboard slots show equipped gear and link to item management.
 - Equipment icons use existing GUI Pro assets. Items change combat stats. No new cat skins or crafting/enhancement tree are introduced.

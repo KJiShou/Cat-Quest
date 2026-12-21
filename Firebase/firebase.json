@@ -1,9 +1,15 @@
 {
+  "functions": {
+    "source": "functions",
+    "runtime": "nodejs22",
+    "ignore": ["node_modules", ".git", "test", "tools", "*.codes", "*.local", ".env*"]
+  },
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
   "emulators": {
+    "functions": { "port": 5001 },
     "auth": { "port": 9099 },
     "firestore": { "port": 8080 },
     "ui": { "enabled": true }

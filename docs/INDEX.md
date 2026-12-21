@@ -33,8 +33,6 @@ Project-owned Markdown is maintained in English/Simplified Chinese pairs. Englis
 
 | Document | English | Simplified Chinese |
 | --- | --- | --- |
-| `AGENTS.md` | [English](../AGENTS.md) | [简体中文](../AGENTS.zh-CN.md) |
-| `.impeccable.md` | [English](../.impeccable.md) | [简体中文](../.impeccable.zh-CN.md) |
 | `PROJECT_REVIEW.md` | [English](../PROJECT_REVIEW.md) | [简体中文](../PROJECT_REVIEW.zh-CN.md) |
 | `SOUND_PROMPTS.md` | [English](../SOUND_PROMPTS.md) | [简体中文](../SOUND_PROMPTS.zh-CN.md) |
 | `Tools/DialogueAudio/README.md` | [English](../Tools/DialogueAudio/README.md) | [简体中文](../Tools/DialogueAudio/README.zh-CN.md) |
@@ -56,10 +54,9 @@ Project-owned Markdown is maintained in English/Simplified Chinese pairs. Englis
 
 1. Update both editions together, preserving the same rules, boundaries, numbers, verifier entrypoints and historical limitations. The Chinese edition is not a summary-only replacement.
 2. Ordinary documentation links should remain in the reader's language. Language selectors intentionally cross languages. Images and source paths are shared.
-3. Do not use ASCII or full-width semicolons in maintained Markdown. Split sentences or use new lines without breaking executable commands.
-4. Retain established English paths, especially AGENTS.md, .impeccable.md, README.md and GitHub default files, for tool discovery. The Chinese PR template can be opened through its language link and copied. GitHub still loads the English default automatically.
-5. Preserve explicit historical labels on review/audio-design records. Old reports are not current verification. Check code before correcting a documented rule, without changing gameplay to match documentation.
-6. Keep raw screenshots/test outputs ignored and curated README images under docs/images. Translation does not require new UI authoring or captures.
+3. GitHub loads the English PR template. Its language selector opens the Chinese edition.
+4. Preserve explicit historical labels on review/audio-design records. Old reports are not current verification. Check code before correcting a documented rule, without changing gameplay to match documentation.
+5. Keep raw screenshots/test outputs ignored and curated README images under docs/images. Translation does not require new UI authoring or captures.
 
 ## Original-language exceptions
 

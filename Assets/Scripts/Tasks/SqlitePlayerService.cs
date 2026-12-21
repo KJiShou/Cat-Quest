@@ -69,9 +69,9 @@ public sealed partial class SqlitePlayerService
     public SqlitePlayerService(IPlayerRepository repository, ITaskClock clock)
     {
         this.repository = repository ?? throw new ArgumentNullException(nameof(repository));
-        this.clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        this.clock = new CloudClock(clock ?? throw new ArgumentNullException(nameof(clock)));
         presentation = new PlayerData(); PlayerDataStore.Normalize(presentation);
-        view = new TaskService(new ReadStore(presentation), clock, false);
+        view = new TaskService(new ReadStore(presentation), this.clock, false);
     }
 #if UNITY_EDITOR
     public Task<OperationResult<bool>> ApplyVerificationFixtureAsync(Action<IPlayerTransaction> fixture)
@@ -92,6 +92,11 @@ public sealed partial class SqlitePlayerService
             var opened = await repository.InitializeAsync();
             if (!opened.Succeeded) return InitializationFailure(opened.Error, opened.Message);
             StorageVersion = opened.Value;
+            if (CloudStore != null) {
+                try { Adopt((await ReadCloudState()).state); }
+                catch (CloudFailure e) { return InitializationFailure(PlayerStorageError.Storage,e.Message); }
+                CloudRefreshNeeded = CloudEnabled;
+            }
             var taskState = await InitializeTaskStateAsync();
             if (!taskState.Succeeded) return taskState;
             var recovered = await RecoverInterruptedBattlesAsync();
@@ -99,6 +104,7 @@ public sealed partial class SqlitePlayerService
             var loaded = await RefreshPresentationAsync();
             if (!loaded.Succeeded) return loaded;
             IsReady = true; projectionBlocked = false; LastError = null;
+            if (CloudEnabled) Publish(SharedFocusChanged,SharedFocus);
             Publish(RecordsChanged, (IReadOnlyCollection<PlayerRecordKind>)null);
             Publish(Changed);
             return loaded;
@@ -106,15 +112,19 @@ public sealed partial class SqlitePlayerService
     }
     OperationResult<bool> InitializationFailure(PlayerStorageError error, string message)
     { LastError = message; return new OperationResult<bool> { Error = error, Message = message }; }
-    async Task<OperationResult<T>> ExecuteCommandAsync<T>(Func<IPlayerTransaction, T> command)
+    async Task<OperationResult<T>> ExecuteCommandAsync<T>(Func<IPlayerTransaction, T> command,
+        [System.Runtime.CompilerServices.CallerMemberName] string name = null)
     {
         if (closed || !acceptingCommands || !IsReady && !startupCommand.Value) return new OperationResult<T> { Error = PlayerStorageError.Closed, Message = "Wait for Cat Quest to finish starting or saving." };
+        bool online = OnlineOnly.Contains(name);
+        if (online && CloudEnabled && (CloudPending>0 || CloudRefreshNeeded)) await SyncCloudAsync();
+        if (online) await cloudNetwork.WaitAsync();
         await commands.WaitAsync();
         try {
             if (projectionBlocked) return new OperationResult<T> { Error = PlayerStorageError.Closed, Message = LastError };
             int previousExperience = Experience;
             var mainTimer = System.Diagnostics.Stopwatch.StartNew();
-            var pending = repository.ExecuteAsync(command);
+            var pending = ExecuteCloudAsync(command,name);
             double dispatchMilliseconds = mainTimer.Elapsed.TotalMilliseconds;
             var result = await pending;
             LastCommandStorageMilliseconds = result.WorkerMilliseconds;
@@ -139,7 +149,7 @@ public sealed partial class SqlitePlayerService
             }
             LastCommandMainMilliseconds = dispatchMilliseconds + lastProjectionMainMilliseconds + mainTimer.Elapsed.TotalMilliseconds;
             return result;
-        } finally { commands.Release(); }
+        } finally { commands.Release(); if (online) cloudNetwork.Release(); }
     }
     OperationResult<T> FreezeAfterCommittedProjectionFailure<T>(OperationResult<T> result, string saved)
     {
@@ -427,6 +437,7 @@ public sealed partial class SqlitePlayerService
             if (closed || !IsReady || !acceptingCommands)
                 return new OperationResult<bool> { Error = PlayerStorageError.Closed, Message = "Wait for Cat Quest to finish starting or saving." };
             if (export) { var result = await repository.ExportBackupAsync(path); return new OperationResult<bool> { Succeeded = result.Succeeded, Value = result.Succeeded, Error = result.Error, Message = result.Message, Version = result.Version }; }
+            if (CloudEnabled) return CloudError<bool>("Turn off cloud sync before importing a backup.");
             var imported = await repository.ImportBackupAsync(path);
             if (imported.Succeeded) {
                 bool refreshed = false;

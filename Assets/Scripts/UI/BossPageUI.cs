@@ -95,6 +95,8 @@ public sealed class BossPageUI : MonoBehaviour
     void Start(){EnsureActors();Refresh();}
     void SelectHighestUnlockedStage()
     {
+        var shared=service.SharedBattle;
+        if(shared!=null){SelectStage(shared.bossId,shared.masterStage);return;}
         int stage=service.MasterStage;
         int boss=1+(stage-1)%3;
         if(service.BossUnlockError(boss,stage)==null){SelectStage(boss,stage);return;}
@@ -160,7 +162,8 @@ public sealed class BossPageUI : MonoBehaviour
             if((returnToIdleAt>0||returningFromResult) && simulation!=null)SetHealth(simulation.CatHp,simulation.Cat.hp,simulation.BossHp,simulation.Boss.hp,true);
             else {var b=BattleRules.Boss(selected,master);SetHealth(c.hp,c.hp,b.hp,b.hp);}
         }
-        actionLabel.text=settlementPending?"Retry Save":attempt!=null?"Stop":arena.IsLoading?"Loading…":arena.LoadError!=null?"Retry Load":"Challenge";
+        actionLabel.text=settlementPending?"Retry Save":attempt!=null?"Stop":arena.IsLoading?"Loading…":arena.LoadError!=null?"Retry Load":
+            service.SharedBattle!=null?"Resume":"Challenge";
         stageButton.interactable=!resultAwaitingConfirmation&&!returningFromResult&&attempt==null&&victoryResultAt<=0;
         action.interactable=!resultAwaitingConfirmation&&!returningFromResult&&victoryResultAt<=0&&(attempt!=null||arena.IsReady||arena.LoadError!=null);
         if(skipUI)skipUI.RefreshState();
@@ -171,6 +174,7 @@ public sealed class BossPageUI : MonoBehaviour
         if(settlementPending){Settle(pendingOutcome);return;}
         if(attempt==null&&!arena.IsReady){if(arena.LoadError!=null)arena.SelectStage(selected);else message.text="Loading arena…";return;}
         if(confirmation.activeSelf)return;
+        if(attempt==null && service.SharedBattle!=null) { ResumeSharedBattle(); return; }
         ClearLeaveRequest();
         confirmStop=attempt!=null;
         confirmationAttemptId=attempt?.id;
@@ -241,7 +245,28 @@ public sealed class BossPageUI : MonoBehaviour
             return;
         }
         if(!started.Succeeded){message.text=service.LastError;return;}
-        var entry=started.Value;
+        PlayAttempt(started.Value);
+    }
+    async void ResumeSharedBattle()
+    {
+        if(commandPending)return;
+        // A cached running battle may already have finished on another device.
+        commandPending=true;
+        bool updated;
+        try { updated=await service.SyncCloudAsync(); }
+        finally { commandPending=false; }
+        if(!this || !isActiveAndEnabled || attempt!=null)return;
+        var entry=service.SharedBattle;
+        if(!updated){message.text="Connect and finish syncing before resuming.";return;}
+        if(entry==null){message.text="This battle has already finished.";Refresh();return;}
+        if(selected!=entry.bossId || master!=entry.masterStage) SelectStage(entry.bossId,entry.masterStage);
+        EnsureActors();
+        if(!arena.IsReady || !actors.Ready){message.text="Resume when the arena is ready.";return;}
+        // Replay the original locked snapshot. No second ticket or attempt ID.
+        PlayAttempt(entry);
+    }
+    void PlayAttempt(BattleAttempt entry)
+    {
         SettingsAudio.Instance?.SetBattleMusic(true);
         attempt=entry;simulation=new BattleSimulation(entry);
         skippedPresentation=false;

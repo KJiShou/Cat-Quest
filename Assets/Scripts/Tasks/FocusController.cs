@@ -66,6 +66,26 @@ public sealed class FocusController : IFocusPresentation
     private bool early, cancel, invalid;
     public FocusController(TaskService service) { this.service = service; }
     public FocusController(SqlitePlayerService service) { sqlite = service; }
+    internal void FollowSharedSession(FocusSession session)
+    {
+        if (sqlite == null || !sqlite.CloudEnabled || operationPending) return;
+        if (session == null) {
+            if (Phase != FocusPhase.Focusing) return;
+            Phase = FocusPhase.Finished; Message = "Focus ended on another device.";
+            Changed?.Invoke(); return;
+        }
+        if (!DateTimeOffset.TryParse(session.startedUtc, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var start)) return;
+        sessionId = session.id;
+        Options = new FocusSessionOptions { mode=session.mode, focusMinutes=session.focusDurationSeconds/60,
+            restMinutes=session.restDurationSeconds/60, questId=session.questId, questTitle=session.questTitle,
+            occurrenceDay=session.occurrenceDay, tagIds=session.tagIds.ToList(), tagNames=session.tagNames.ToList() };
+        Phase=FocusPhase.Focusing;
+        ElapsedSeconds=Math.Max(0,(DateTimeOffset.UtcNow-start).TotalSeconds);
+        if (!CountsUp) ElapsedSeconds=Math.Min(FocusSeconds,ElapsedSeconds);
+        LastResult=null; ErrorMessage=""; Message="Focus is shared across your devices.";
+        Changed?.Invoke();
+    }
     public bool Start() => Start(Options);
     public bool Start(FocusSessionOptions options)
     {
@@ -90,7 +110,7 @@ public sealed class FocusController : IFocusPresentation
         if (Phase == FocusPhase.Focusing)
         {
             // A large gap cannot be verified as active time (sleep, paused player loop, debugger).
-            if (seconds > 10) { if (sqlite != null) _ = CancelAsync(true); else Cancel(true); return; }
+            if (seconds > 10 && sqlite?.CloudEnabled != true) { if (sqlite != null) _ = CancelAsync(true); else Cancel(true); return; }
             ElapsedSeconds = CountsUp ? ElapsedSeconds + seconds : Math.Min(FocusSeconds, ElapsedSeconds + seconds);
             if (!CountsUp && ElapsedSeconds >= FocusSeconds) {
                 if (sqlite != null) _ = SettleAsync(false, false, false);
@@ -135,7 +155,8 @@ public sealed class FocusController : IFocusPresentation
         else
         {
             Phase = Options.mode == FocusTimerMode.Pomodoro ? FocusPhase.Resting : FocusPhase.Finished; restElapsed = 0;
-            Message = $"Focus saved: +{LastResult.experience} EXP, +{LastResult.fishCoins} Fish Coins, +{LastResult.tickets} Ticket."
+            Message = sqlite?.CloudEnabled == true ? "Focus saved. Rewards settle when synced." :
+                $"Focus saved: +{LastResult.experience} EXP, +{LastResult.fishCoins} Fish Coins, +{LastResult.tickets} Ticket."
                 + (Phase == FocusPhase.Resting ? " Time to rest." : "");
         }
         string completedId = sessionId;

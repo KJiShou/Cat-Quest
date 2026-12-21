@@ -10,7 +10,7 @@ public sealed class AccountCredential
     public string uid, refreshToken, email;
 }
 
-// Windows encrypts generic credential blobs for the current Windows user. Never use PlayerPrefs.
+// Credential Manager, Keychain or Android Keystore. Never use PlayerPrefs for a session.
 public static class AccountCredentials
 {
     public static string Target(string projectId, string savePath)
@@ -34,6 +34,8 @@ public static class AccountCredentials
         }
         catch (ArgumentException) { return null; }
         finally { CredFree(pointer); }
+#elif UNITY_EDITOR_OSX || (UNITY_STANDALONE_OSX || UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
+        return PlatformSessionStore.Read(target);
 #else
         return null;
 #endif
@@ -56,6 +58,8 @@ public static class AccountCredentials
         {
             Array.Clear(bytes, 0, bytes.Length); Marshal.Copy(bytes, 0, memory, bytes.Length); Marshal.FreeCoTaskMem(memory);
         }
+#elif UNITY_EDITOR_OSX || (UNITY_STANDALONE_OSX || UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
+        return PlatformSessionStore.Write(target,value);
 #else
         return false;
 #endif
@@ -65,6 +69,8 @@ public static class AccountCredentials
     {
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         return CredDelete(target, 1, 0) || Marshal.GetLastWin32Error() == 1168;
+#elif UNITY_EDITOR_OSX || (UNITY_STANDALONE_OSX || UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
+        return PlatformSessionStore.Delete(target);
 #else
         return true;
 #endif

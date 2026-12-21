@@ -18,6 +18,7 @@ public sealed class FocusExitGuard : MonoBehaviour
     bool WantsToQuit()
     {
         var focus = GetComponent<FocusRunner>().Controller;
+        if (GameDataManager.Instance?.Service?.CloudEnabled == true && !focus.OperationPending) return true;
         if (focus.Phase != FocusPhase.Focusing && focus.Phase != FocusPhase.Saving) return true;
         if (dialog) return false;
 

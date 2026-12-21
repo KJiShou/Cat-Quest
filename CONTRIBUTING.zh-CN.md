@@ -6,19 +6,13 @@ Cat Quest 是单人 Unity/C# 毕业项目，欢迎小而明确的错误报告与
 
 ## 开始之前
 
-阅读 [README](README.zh-CN.md)、[项目规则](AGENTS.zh-CN.md)、相关功能文档与当前实现。使用 Unity **6000.3.10f1** 和已保存依赖，检查 Git 状态、保留无关修改，不顺便重置存档、改依赖或重建手工页面。
+请使用[项目记录的 Unity 版本](ProjectSettings/ProjectVersion.txt)，并参考[项目规则](AGENTS.md)。
 
 大改之前开 Issue 说明具体问题、范围和可观察结果。中英文报告均可，不附个人任务、token 或完整玩家存档，使用演示数据。安全问题按[安全政策](SECURITY.zh-CN.md)处理。
 
 ## 聚焦改动
 
-1. 使用独立分支，保持变更可审查。
-2. 编辑前检查调用方、序列化绑定和相关状态迁移。
-3. 规则留在既有服务，UI 负责表现输入。
-4. 保留 Unity `.meta` 和 GUID，移动资产同时移动元数据。
-5. 保留手工编辑，只改请求的子树属性，不用旧整页生成器更新 UI。
-6. 复用真实 SimpleCasual 参考与共享反馈，不改供应商原件。
-7. 检查完整差异并运行 `git diff --check`。
+在独立分支上做小范围修改。修改 UI 时保留手工调整，复用最接近的 SimpleCasual 控件。提交前可查看[仓库自动检查](.github/workflows/repository-checks.yml)。
 
 PR 不包含 Library、Temp、构建、日志、生成工程文件、真实存档或凭证。文档图片放 docs/images，原始验证证据留忽略目录。保留第三方声明，添加素材前取得必要权限。
 

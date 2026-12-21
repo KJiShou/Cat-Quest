@@ -1,6 +1,11 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Private saves, code hashes and the trusted mail catalog are accessible
+    // only to the service account. Even the owner must go through the API.
+    match /syncPlayers/{path=**} { allow read, write: if false; }
+    match /syncCodes/{path=**} { allow read, write: if false; }
+    match /syncGifts/{path=**} { allow read, write: if false; }
     match /leaderboard/{uid} {
       function ownsRecord() {
         return request.auth != null && request.auth.uid == uid;

@@ -129,6 +129,9 @@ public sealed partial class SqlitePlayerService
 
     public Task<OperationResult<bool>> RecoverInterruptedBattlesAsync()
     {
+        // Only the server can refund a shared ticket. A second device opening
+        // its local cache must not terminate a battle on the first device.
+        if (CloudEnabled) return Task.FromResult(new OperationResult<bool> { Succeeded=true, Value=true });
         string completed = clock.UtcNow.ToString("o", CultureInfo.InvariantCulture);
         return ExecuteCommandAsync(tx => {
             var profile = ProgressionProfile(tx);

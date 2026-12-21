@@ -1,8 +1,11 @@
 using UnityEngine;
 
-// Native integrations are Windows-only; Web and Mac keep the local core features.
+// Cloud access is independent of Windows-only desktop features.
 public static class AppPlatform
 {
+    public static bool CloudSupported => WindowsDesktop || Application.platform == RuntimePlatform.OSXPlayer
+        || Application.platform == RuntimePlatform.OSXEditor || Application.platform == RuntimePlatform.Android
+        || Application.platform == RuntimePlatform.IPhonePlayer;
     public static bool WindowsDesktop => Application.platform == RuntimePlatform.WindowsPlayer
         || Application.platform == RuntimePlatform.WindowsEditor;
     public static bool Browser => Application.platform == RuntimePlatform.WebGLPlayer;

@@ -13,9 +13,7 @@
 
 资源在 `Assets/Animations/Focus/`：`FocusTrainingLoop.anim`、`FocusIdle.anim`、`FocusTraining.controller` 及 `AcornFrames/`。每张 Acorn 帧为 512×512、透明背景、统一自定义 pivot 和 pixels-per-unit，朝向 Ninja 已烘焙进图片。不要另加 Ninja 子 Animator，也不需要 Animation Event。
 
-## Focus 状态连接
-
-`FocusTrainingBattle` 只把主程序／小窗注入的 Focus 状态写入 Animator 的 `IsTraining` Bool。Training 与 Idle 的双向过渡没有 Exit Time，Duration 为 0。Focus 时训练。Rest、取消、结束或小窗断线时待机。没有攻击计时、命中计数、手动采样、击飞或回位代码。独立 Focus Scene 的 `previewWithoutFocusSession` 可以用于直接 Play 预览。
+[FocusTrainingBattle](Assets/Scripts/FocusTrainingBattle.cs) 控制训练状态与武器表现。
 
 ## 重新烘焙
 

@@ -86,7 +86,10 @@ public sealed class CompanionHost : MonoBehaviour
                 string previousView=Path.Combine(DirectoryPath,"companion-window.json");
                 if(File.Exists(previousView)) File.Delete(previousView);
             }
-            string verification=CompanionProtocol.HasArgument("--focus-smoke")?" --companion-smoke":"";
+            // Two Unity players writing Player.log can overwrite each other's diagnostics.
+            string logPath = Path.Combine(Application.temporaryCachePath, "Companion.log");
+            string verification = $" -logFile \"{logPath}\"";
+            if (IsolatedSmoke) verification += " --companion-smoke";
             // The Unity 6000.3.10 D3D12 backend crashes during this native tool
             // window's shutdown (D3D12Core.dll, 0xc0000005). Keep the main
             // application's renderer unchanged and use D3D11 for the companion.

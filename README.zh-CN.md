@@ -286,7 +286,7 @@ Windows 使用 SQLite WAL 事务、FULL 持久化与后台串行执行器。首�
 
 仓库提供自定义 Unity 验证器及 Windows 冒烟脚本。它们是可用检查入口，**不代表每个版本的全部流程都已通过**。历史报告不是当前结果。
 
-修改前阅读 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)。使用已经打开的 Editor，每次只运行一个流程，使用隔离存档，将结果留在忽略的 `Temp/` 或 `Library/`。
+修改前阅读 [AGENTS.md](AGENTS.md)。使用已经打开的 Editor，每次只运行一个流程，使用隔离存档，将结果留在忽略的 `Temp/` 或 `Library/`。
 
 | 检查 | 入口和证据 |
 | --- | --- |
@@ -333,7 +333,7 @@ Editor 消费请求后，检查结果内容及修改时间，缺失或旧文件�
 | [排行榜](LEADERBOARD.zh-CN.md) / [Firebase 配置](Firebase/SETUP.zh-CN.md) | 可选在线排名及部署 |
 | [设置](SETTINGS.zh-CN.md) / [声音](SOUND.zh-CN.md) | 偏好、标签、通知及音频 |
 | [教学](TUTORIAL_SYSTEM.zh-CN.md) / [光标](CURSOR_SYSTEM.zh-CN.md) | 新手流程、等级门槛和光标 |
-| [项目规则](AGENTS.zh-CN.md) | 资产安全、行为契约及检查要求 |
+| [项目规则](AGENTS.md) | 手工界面调整与存档迁移 |
 | [全部文档索引](docs/INDEX.zh-CN.md) | 英文与中文文档配对、历史记录及维护方式 |
 
 历史验证记录保留原日期，不代表本次通过。当前实现与批准的规则决定行为，例如 End Early 的已获奖励仍保留，当前 Chat 已替代早期自动难度建议。

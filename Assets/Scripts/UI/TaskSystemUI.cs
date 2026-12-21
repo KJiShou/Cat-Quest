@@ -10,13 +10,14 @@ using UnityEngine.Serialization;
 public partial class TaskSystemUI : MonoBehaviour
 {
     int observedRewardLevel = -1;
+    DateTime displayedDay;
     public long RenderedVersion { get; private set; } = -1;
     public double LastRefreshMainMilliseconds { get; private set; }
     void RefreshRecords(System.Collections.Generic.IReadOnlyCollection<PlayerRecordKind> changed)
     {
         bool levelChanged=observedRewardLevel!=Service.RewardLevel;
         observedRewardLevel=Service.RewardLevel;
-        if(changed==null || levelChanged || changed.Contains(PlayerRecordKind.Tasks)
+        if(changed==null || displayedDay != Service.LocalNow.Date || levelChanged || changed.Contains(PlayerRecordKind.Tasks)
             || changed.Contains(PlayerRecordKind.Occurrences) || changed.Contains(PlayerRecordKind.History)
             || changed.Contains(PlayerRecordKind.Tags) || changed.Contains(PlayerRecordKind.RewardDays)) Refresh();
     }
@@ -85,6 +86,7 @@ public partial class TaskSystemUI : MonoBehaviour
     private readonly HashSet<string> pendingCompletions = new HashSet<string>();
     private string savedDraftState;
     private int draftRevision;
+    private SqlitePlayerService.EditSnapshot editSnapshot;
     private sealed class BrowseState
     {
         public string search = "", selected;
@@ -153,7 +155,6 @@ public partial class TaskSystemUI : MonoBehaviour
         if (Time.unscaledTime >= nextClockCheck)
         {
             nextClockCheck = Time.unscaledTime + 1;
-            _ = Service.RefreshDateAsync();
             details.RefreshScheduleColor(Service);
         }
     }
@@ -189,7 +190,11 @@ public partial class TaskSystemUI : MonoBehaviour
         var draft=editor.ReadDraft(out var completed);
         return JsonUtility.ToJson(draft)+"\n"+string.Join(",",completed.OrderBy(id=>id));
     }
-    private void OnApplicationFocus(bool focus) { if (!focus) CloseTaskContext(); if (focus && isActiveAndEnabled && Service != null) { _ = Service.RefreshDateAsync(); Refresh(); } }
+    private void OnApplicationFocus(bool focus)
+    {
+        if (!focus) CloseTaskContext();
+        else nextClockCheck = 0;
+    }
     private void OnDestroy() { if (contextMenu) Destroy(contextMenu.gameObject); if (Service != null) Service.RecordsChanged -= RefreshRecords; if(filters) Destroy(filters.gameObject); if(resultNotice) Destroy(resultNotice.gameObject); if(confirmation?.Root) Destroy(confirmation.Root); }
 
     private void BuildDetails()
@@ -287,6 +292,7 @@ public partial class TaskSystemUI : MonoBehaviour
         CloseTaskContext();
         if(committingQuick) { pendingRefresh=true; return; }
         pendingRefresh=false;
+        displayedDay = Service.LocalNow.Date;
         if (calendar && calendar.Active) { calendar.Refresh(); return; }
         RefreshTabSelection();
         // Coalesce repeated clicks in the same frame before creating worker jobs.
@@ -540,11 +546,12 @@ public partial class TaskSystemUI : MonoBehaviour
             else {
                 if(before==null || before.Completed) { Notify("Task already completed. No additional rewards."); return; }
                 SettingsAudio.Instance?.PlayTaskComplete();
-                if(before.occurrence.rewardGranted) Notify("Task completed again. No additional rewards; previous rewards are kept.");
+                if(before.occurrence.rewardGranted) Notify("Task completed again. Previous rewards are kept.");
+                else if(Service.CloudEnabled) Notify("Task saved. Rewards settle when synced.");
                 else {
                     var receipt=completion.Value;
-                    Notify(receipt.experience==0 && receipt.fishCoins==0 && receipt.tickets==0
-                        ? "Task completed. Daily task reward limit reached; no additional rewards."
+                    Notify(receipt==null || receipt.experience==0 && receipt.fishCoins==0 && receipt.tickets==0
+                        ? "Task completed. Daily task reward limit reached."
                         : $"Task completed. +{receipt.experience} EXP, +{receipt.fishCoins} Fish Coins." + (receipt.tickets > 0 ? " +1 Ticket." : ""));
                 }
             }
@@ -673,6 +680,7 @@ public partial class TaskSystemUI : MonoBehaviour
     {
         if(!PrepareToDiscardDraft(()=>OpenDraft(task,done,title))) return;
         editing=true; detailsRoot.gameObject.SetActive(false); editor.gameObject.SetActive(true);
+        editSnapshot=Service.CaptureEdit(task,done);
         editor.LoadDraft(PlayerDataStore.Copy(task),Service.TagCatalog,done);
         savedDraftState=ReadDraftState(); draftRevision++;
         editor.transform.Find("Header/Heading").GetComponent<TMP_Text>().text=title;
@@ -685,7 +693,7 @@ public partial class TaskSystemUI : MonoBehaviour
         if (calendar && calendar.Active && !calendar.ValidateDraftDate(draft)) return;
         savingDraft=true; int revision=draftRevision;
         OperationResult<string> saved;
-        try { saved = await Service.UpsertAsync(draft,done); } finally { savingDraft=false; }
+        try { saved = await Service.UpsertAsync(draft,done,editSnapshot); } finally { savingDraft=false; }
         if (!this || !isActiveAndEnabled || revision!=draftRevision) return;
         if(!saved.Succeeded) { Notify(saved.Message,true); return; }
         string id=saved.Value;
@@ -698,7 +706,7 @@ public partial class TaskSystemUI : MonoBehaviour
     public void CancelDraft()
     {
         CloseTaskContext(); StopContextFocus();
-        savedDraftState=null; draftRevision++;
+        savedDraftState=null; editSnapshot=null; draftRevision++;
         editing=false; editor.datePicker.overlay.SetActive(false); editor.timePicker.overlay.SetActive(false);
         editor.gameObject.SetActive(false);
         if (calendar && calendar.Active) calendar.EndEdit();

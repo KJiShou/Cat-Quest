@@ -79,7 +79,11 @@ public sealed class MainMenuNavigation : MonoBehaviour
         if(addBossTicket) addBossTicket.interactable=service.IsReady;
     }
     private void OpenTicketExchange() => ticketExchange.Open(service, addBossTicket);
-    private void OnApplicationFocus(bool focus) { if(focus && service!=null) { _ = service.RefreshDateAsync(); RefreshHeader(); } }
+    private void OnApplicationFocus(bool focus)
+    {
+        // Let Update check the date after Windows finishes activating the window.
+        if (focus) nextClockCheck = 0;
+    }
     private void OnDestroy()
     {
         if(service!=null) service.Changed-=RefreshHeader;

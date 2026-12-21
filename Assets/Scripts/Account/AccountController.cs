@@ -6,8 +6,8 @@ using System.Globalization;
 using System.Threading.Tasks;
 using UnityEngine;
 
-// One optional publication client. It never restores or settles gameplay from the network.
-public sealed class AccountController : MonoBehaviour
+// Shared Google authentication. Public ranking consent and private save sync are independent.
+public sealed partial class AccountController : MonoBehaviour
 {
     public static AccountController Instance { get; private set; }
     public event Action Changed;
@@ -22,7 +22,7 @@ public sealed class AccountController : MonoBehaviour
                 pendingRemoval = prefs.pendingRemoval, conflict = conflict, wrongAccount = WrongAccount(prefs),
                 playerName = DisplayName(prefs), accountLabel = SignedIn ? (string.IsNullOrEmpty(email) ? "Google account" : email) : "Not signed in",
                 status = DemoProfile.IsActive ? "Offline demo rankings use this profile and sample players."
-                    : !AppPlatform.WindowsDesktop ? AppPlatform.DesktopMessage : Configured ? status : configuration ? configuration.ConfigurationError : "Google sign-in is not available yet. Local tasks and progress remain available.",
+                    : !AppPlatform.CloudSupported ? AppPlatform.DesktopMessage : Configured ? status : configuration ? configuration.ConfigurationError : "Google sign-in is not available yet. Local tasks and progress remain available.",
                 comparison = comparison
             };
         }
@@ -32,7 +32,7 @@ public sealed class AccountController : MonoBehaviour
     Coroutine operation;
     DesktopGoogleSignIn browser;
     string uid, idToken, refreshToken, email, credentialTarget;
-    string status = "Sign in with Google to optionally share ranking statistics.", comparison = "";
+    string status = "Sign in with Google for cloud sync and optional leaderboard sharing.", comparison = "";
     DateTimeOffset expiresAt;
     bool busy, signingIn, dirty, conflict, memoryOnly, initializing, restoreAttempted;
     int pendingLocalSaves;
@@ -41,7 +41,7 @@ public sealed class AccountController : MonoBehaviour
     int generation, retryCount;
     float nextSync;
     AccountRemoteSnapshot conflictingRemote;
-    bool Configured => !DemoProfile.IsActive && AppPlatform.WindowsDesktop && configuration && configuration.IsConfigured;
+    bool Configured => !DemoProfile.IsActive && AppPlatform.CloudSupported && configuration && configuration.IsConfigured;
     bool SignedIn => !string.IsNullOrEmpty(uid) && !string.IsNullOrEmpty(refreshToken);
 
     // Read-only ranking requests share authentication, never publication or settlement.
@@ -84,6 +84,8 @@ public sealed class AccountController : MonoBehaviour
             if (service == null) return; // Companion is a control client, not an account/storage owner.
             if (!configuration) configuration = Resources.Load<AccountConnectionConfig>("AccountConnectionConfig");
             service.RecordsChanged += OnLocalChanged;
+            service.CloudTransport=this;
+            service.CloudChanged+=WakeCloud;
             if(service.IsReady) OnLocalChanged(null);
             if (Configured) credentialTarget = AccountCredentials.Target(configuration.firebaseProjectId, GameDataManager.Instance.CredentialStoreIdentity);
         }
@@ -109,13 +111,17 @@ public sealed class AccountController : MonoBehaviour
     void Update()
     {
         if (!restoreAttempted && service != null && service.IsReady) RestoreRememberedSession();
+        CloudTick();
         if (service == null || !service.IsReady || !Configured || !SignedIn || busy || saving || conflict || retryCount >= 3 || Time.unscaledTime < nextSync) return;
         var prefs = service.AccountSettings;
         if (WrongAccount(prefs)) return;
         if (prefs.pendingRemoval || (prefs.uploadEnabled && dirty)) StartOperation(Synchronize(false));
     }
-    bool WrongAccount(AccountPreferences prefs) => SignedIn && !string.IsNullOrEmpty(prefs.boundUid) && prefs.boundUid != uid;
-    string DisplayName(AccountPreferences prefs) => string.IsNullOrEmpty(prefs.playerName) ? (service?.PlayerName ?? "") : prefs.playerName;
+    bool WrongAccount(AccountPreferences prefs) => SignedIn &&
+        ((!string.IsNullOrEmpty(prefs.boundUid) && prefs.boundUid != uid) ||
+         (!string.IsNullOrEmpty(service?.CloudOwner) && service.CloudOwner != uid));
+    string DisplayName(AccountPreferences prefs) => !string.IsNullOrWhiteSpace(service?.PlayerName)
+        ? service.PlayerName : prefs.playerName ?? "";
     void Notify() { Changed?.Invoke(); }
     void SetStatus(string value) { status = value; Notify(); }
     AccountAggregate observedLocalAggregate;
@@ -200,6 +206,9 @@ public sealed class AccountController : MonoBehaviour
     }
     void CancelOperations()
     {
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        CancelNativeLogin();
+#endif
         generation++; http.Cancel(); browser?.Dispose(); browser = null;
         if (operation != null) StopCoroutine(operation);
         operation = null; busy = false; signingIn = false;
@@ -217,11 +226,14 @@ public sealed class AccountController : MonoBehaviour
     }
     public void SignOut()
     {
+#if UNITY_IOS && !UNITY_EDITOR
+        CQGoogleForget();
+#endif
         CancelOperations(); uid = idToken = refreshToken = email = null; expiresAt = default;
         conflict = false; conflictingRemote = null; comparison = ""; dirty = false;
         bool removed = string.IsNullOrEmpty(credentialTarget) || AccountCredentials.Delete(credentialTarget);
         var prefs = service.AccountSettings;
-        SetStatus(!removed ? "Signed out for this session. Windows could not remove the remembered sign-in; remove CatQuest from Credential Manager." :
+        SetStatus(!removed ? "Signed out for this session. Could not remove the remembered sign-in from secure storage." :
             prefs.pendingRemoval ? "Signed out. Sign in to the linked account to finish removing shared statistics." :
             "Signed out. Your tasks and progress remain on this device.");
     }
@@ -288,6 +300,12 @@ public sealed class AccountController : MonoBehaviour
 
     IEnumerator Login()
     {
+        AccountHttpResult response = null;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        string googleToken=null;
+        yield return NativeGoogleSignIn(token=>googleToken=token);
+        if(string.IsNullOrEmpty(googleToken)) yield break;
+#else
         SetStatus("Complete Google sign-in in your browser. You can cancel here.");
         browser = new DesktopGoogleSignIn(configuration.googleDesktopClientId);
         using var login = browser;
@@ -297,7 +315,6 @@ public sealed class AccountController : MonoBehaviour
         if (login.Completion.IsFaulted || login.Completion.IsCanceled) { SetStatus("Google sign-in could not finish. Please retry."); yield break; }
         var callback = login.Completion.Result;
         if (!string.IsNullOrEmpty(callback.error)) { SetStatus(callback.error); yield break; }
-        AccountHttpResult response = null;
         string body = "client_id=" + AccountRest.Form(configuration.googleDesktopClientId) + "&code=" + AccountRest.Form(callback.code) +
             "&code_verifier=" + AccountRest.Form(login.Verifier) + "&redirect_uri=" + AccountRest.Form(login.RedirectUri) + "&grant_type=authorization_code";
         if (!string.IsNullOrEmpty(configuration.googleDesktopClientSecret)) body += "&client_secret=" + AccountRest.Form(configuration.googleDesktopClientSecret);
@@ -306,16 +323,26 @@ public sealed class AccountController : MonoBehaviour
         var google = AccountRest.Parse<AccountRest.GoogleTokens>(response.body);
         if (google == null || !AccountRest.ValidGoogleToken(google.id_token, configuration.googleDesktopClientId, login.Nonce))
         { SetStatus("Google returned an invalid sign-in response. Please retry."); yield break; }
+        string googleToken=google.id_token;
+#endif
         yield return http.Send(AccountRest.IdentityUrl(configuration.firebaseApiKey), "POST",
-            AccountRest.FirebaseSignInBody(google.id_token, configuration.firebaseProjectId), "application/json", null, r => response = r);
+            AccountRest.FirebaseSignInBody(googleToken, configuration.firebaseProjectId), "application/json", null, r => response = r);
         if (!response.Success) { SetStatus(response.Message); yield break; }
         var firebase = AccountRest.Parse<AccountRest.FirebaseSignIn>(response.body);
+        if (firebase!=null && !string.IsNullOrEmpty(service.CloudOwner) && service.CloudOwner!=firebase.localId) {
+            SetStatus("This save is linked to a different Google account. Sign in with the linked account to resume sync.");
+            yield break;
+        }
         if (firebase == null || !AcceptSession(firebase.localId, firebase.idToken, firebase.refreshToken, firebase.expiresIn, firebase.email))
         { SetStatus("The sign-in response could not be verified. Please retry."); yield break; }
         OnSignedIn();
     }
     IEnumerator Restore(AccountCredential saved)
     {
+        if(!string.IsNullOrEmpty(service.CloudOwner) && saved.uid!=service.CloudOwner) {
+            SetStatus("Sign in with the Google account linked to this save.");
+            yield break;
+        }
         uid = saved.uid; refreshToken = saved.refreshToken; email = saved.email;
         bool restored = false;
         yield return EnsureToken(ok => restored = ok);
@@ -323,11 +350,13 @@ public sealed class AccountController : MonoBehaviour
     }
     void OnSignedIn()
     {
+        WakeCloud();
         conflict = false; comparison = ""; conflictingRemote = null; retryCount = 0; dirty = true; nextSync = Time.unscaledTime;
         var prefs = service.AccountSettings;
         SetStatus(WrongAccount(prefs) ? "This local save is linked to another Google account. Statistics will not upload from this account." :
-            memoryOnly ? "Signed in for this session. Windows could not securely remember the sign-in." :
-            prefs.pendingRemoval ? "Signed in. Finishing removal of shared statistics." : "Signed in. Your local progress stays on this device.");
+            memoryOnly ? "Signed in for this session. Sign in again after restarting." :
+            prefs.pendingRemoval ? "Signed in. Finishing removal of shared statistics." :
+            "Signed in. Manage cloud sync and leaderboard sharing separately.");
     }
     bool AcceptSession(string userId, string token, string refresh, string lifetime, string accountEmail)
     {
@@ -542,6 +571,7 @@ public sealed class AccountController : MonoBehaviour
     void OnDisable()
     {
         if (Instance != this) return;
+        ReleaseCloud();
         CancelOperations();
         if (service != null) service.RecordsChanged -= OnLocalChanged;
         service = null; restoreAttempted = false;

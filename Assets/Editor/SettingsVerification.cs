@@ -148,6 +148,11 @@ public static class SettingsVerification
         Check(!service.SaveSettings(rejected) && service.Settings.DashboardRanking==previous.DashboardRanking,"Failed ranking save changed committed preference");
         store.fail=false;Check(service.SaveSettings(rejected) && service.Settings.DashboardRanking==LeaderboardKind.Power,"Ranking save retry failed");
         Check(!legacy.settings.hideDashboardTasks && !legacy.settings.hideDashboardDailyRewards && !legacy.settings.hideDashboardFocus && !legacy.settings.hideDashboardRanking && !legacy.settings.hideDashboardCharacter,"Legacy saves hid Dashboard components");
+        // The last enum value may change when new rankings are added.
+        // Explicitly seed the persisted preference checked by every mask.
+        var rankingBaseline=persisted.Settings;
+        rankingBaseline.dashboardRanking=LeaderboardKind.Power.ToString();
+        Check(persisted.SaveSettings(rankingBaseline),"Could not seed the dashboard ranking for visibility checks");
         for(int mask=0;mask<32;mask++)
         {
             var visibility=persisted.Settings;

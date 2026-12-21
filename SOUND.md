@@ -5,12 +5,11 @@
 ## Story and Tutorial voices, 2026-10-31
 
 - The user approved preview B (soft Fern) for the player and D (gentle Lowell) for Master Loke. Both use Babble Engine 1.4.0 Critter Chatter. Tutorial uses D throughout.
-- Offline generation from the actual `IntroStory.unity` dialogue steps and current `TutorialController` lines covers 128 deduplicated role/text entries in `Assets/Resources/DialogueAudio/catalog.json`, including the eighteen task-menu explanations, all seven equipment explanations and navigation/locked messages. The catalog records original text, synthesis text, settings, duration and SHA-256. Repeated lines share clips; existing WAVs and GUIDs are preserved.
 - No player data is uploaded and no runtime networking/synthesis occurs. Offline `{playerName}` becomes apprentice, rewards use placeholder numbers and dynamic errors use a generic phrase. Display text retains actual names, values and errors. These are character babbles, not literal human speech.
 - `SettingsAudio` remains the sole manager. A separate dialogue AudioSource follows Sound volume. Story retains ordinary BGM, Tutorial follows the current page/Focus music priority, and Music settings remain unchanged, including zero volume.
 - Approved pitch/speed remain fixed. Text reveal slows to the clip duration if speech exceeds ordinary typing time. Revealing a sentence, changing lines, skipping, closing Tutorial, changing page, disabling or losing focus stops the voice. An old caller cannot stop a new caller's voice. Regaining focus does not replay stopped lines.
 - Story blank-area/Space advancement uses the existing click. Skip confirmation adds a click only without JuicyButton to avoid duplication. Tutorial retains its JuicyButton click.
-- After editing dialogue, explicitly run `python Tools/DialogueAudio/generate.py` to generate audio/catalog only. `python Tools/DialogueAudio/generate.py --check` checks without repairing. Node and PyYAML are required. Existing GUIDs are preserved.
+- After editing dialogue, follow the [voice authoring guide](Tools/DialogueAudio/README.md).
 - The upstream engine and MIT notice are in `Tools/DialogueAudio`. Build attribution is `Assets/StreamingAssets/AudioLicenses/babble-engine-LICENSE.txt`. Existing 15 audio files and their license manifest are unaffected.
 - `Temp/verify-dialogue-audio.request` writes isolated-save evidence to `Library/DialogueAudioVerification/<run time>/`. Automated checks do not replace listening to the actual mix.
 

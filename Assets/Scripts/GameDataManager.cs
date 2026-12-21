@@ -52,6 +52,7 @@ public class GameDataManager : MonoBehaviour
         if (Ready == null) return;
         var ready = await Ready;
         if (!this || !ready.Succeeded) return;
+        if (Service.CloudEnabled && AppPlatform.CloudSupported) AccountController.EnsureInstance();
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
         if (Instance == this && Service.Settings.preloadPetWidget) CompanionHost.Ensure().WarmUp();
 #endif
@@ -145,6 +146,22 @@ public class GameDataManager : MonoBehaviour
     }
     async void Update()
     {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (Instance == this && !preparingShutdown)
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (lastUpdateTime > 0 && now - lastUpdateTime >= 3)
+                Debug.LogWarning($"Main loop gap {now - lastUpdateTime:F1}s at {DateTime.UtcNow:O}, prior target {lastWindowRate} fps, focused={Application.isFocused}, minimized={WindowsAppWindow.IsMinimized}");
+            lastUpdateTime = now;
+            // Keep Focus and the widget heartbeat running even when minimized.
+            int rate = WindowsAppWindow.IsMinimized ? 10 : Application.isFocused ? 60 : 30;
+            if (rate != lastWindowRate)
+            {
+                Application.targetFrameRate = rate;
+                lastWindowRate = rate;
+            }
+        }
+#endif
         if (!IsReady || preparingShutdown || maintaining || Time.unscaledTime < nextMaintenance) return;
         nextMaintenance = Time.unscaledTime + 30f;
         maintaining = true;
@@ -221,13 +238,10 @@ public class GameDataManager : MonoBehaviour
     public bool TrySaveData(out string error) { _ = Tasks; return legacyStore.TrySave(PlayerDataStore.Copy(PlayerData), out error); }
     public void DeleteSaveData() => throw new InvalidOperationException("Use an explicit isolated test fixture; automatic save deletion is disabled.");
 #endif
-    private void OnApplicationFocus(bool focused)
-    {
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        if (Instance == this && !CompanionProtocol.HasArgument("--companion"))
-            Application.targetFrameRate = focused ? 60 : 30;
+    int lastWindowRate;
+    double lastUpdateTime;
 #endif
-    }
     private void OnDestroy()
     {
         Application.wantsToQuit -= WantsToQuit;

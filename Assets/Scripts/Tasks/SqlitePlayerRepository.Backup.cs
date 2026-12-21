@@ -167,6 +167,7 @@ public sealed partial class SqlitePlayerRepository
         string importCommitId = Guid.NewGuid().ToString("N");
         try {
             database.Execute("BEGIN IMMEDIATE");
+            TrackIndependentImport(database);
             foreach (var map in SqlitePlayerSchema.Mappings) database.Execute("DELETE FROM " + SqlitePlayerSchema.Table(map.Kind));
             database.Execute("UPDATE cq_totals SET taskCount=0,focusSeconds=0");
             SqlitePlayerSchema.WriteAll(database, data);

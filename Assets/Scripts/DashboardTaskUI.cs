@@ -8,11 +8,12 @@ using UnityEngine.UI;
 public class DashboardTasksUI : MonoBehaviour
 {
     int observedRewardLevel = -1;
+    System.DateTime displayedDay;
     void RefreshRecords(System.Collections.Generic.IReadOnlyCollection<PlayerRecordKind> changed)
     {
         bool levelChanged=observedRewardLevel!=service.RewardLevel;
         observedRewardLevel=service.RewardLevel;
-        if(changed==null || levelChanged || changed.Contains(PlayerRecordKind.Tasks)
+        if(changed==null || displayedDay != service.LocalNow.Date || levelChanged || changed.Contains(PlayerRecordKind.Tasks)
             || changed.Contains(PlayerRecordKind.Occurrences) || changed.Contains(PlayerRecordKind.History)
             || changed.Contains(PlayerRecordKind.Tags) || changed.Contains(PlayerRecordKind.RewardDays)) Refresh();
     }
@@ -195,6 +196,7 @@ public class DashboardTasksUI : MonoBehaviour
         // Finish the outside click before rebuilding the rows under the pointer.
         if (savingTask) { pendingRefresh = true; return; }
         pendingRefresh = false;
+        displayedDay = service.LocalNow.Date;
         var content = taskScroll.content;
         rows.Begin();
         observedRewardLevel=service.RewardLevel;
@@ -504,6 +506,5 @@ public class DashboardTasksUI : MonoBehaviour
     private void OnApplicationFocus(bool focused)
     {
         if (!focused && contextMenu) contextMenu.Dismiss();
-        if (focused && isActiveAndEnabled && service != null) { _ = service.RefreshDateAsync(); Refresh(); }
     }
 }

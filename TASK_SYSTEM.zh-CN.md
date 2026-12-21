@@ -32,26 +32,7 @@ Todo 在安排日次日本地午夜开始逾期并显示红色。每日任务按
 
 删除确认显示任务名称，重复任务明确说明停止此任务及未来重复、保留已完成历史与奖励；List、Calendar 和右键菜单使用同一说明。长名称适度截短，确保操作后果始终可见。删标签仅解除当前关联，管理入口在 Settings。搜索匹配标题、描述、标签，难度和多标签筛选叠加。Today/Daily/Todo 数字表示完整集合而非筛选结果，Tags/History 无数字徽章。被筛选排除的新保存任务仍已保存，只清除选择。
 
-## 数据所有权与持久化
-
-`GameDataManager` 持有共享存档和 `TaskService`，保留 SetUsername/GetUsername/HasUsername/SaveData 接口。`TaskSystemUI` 绑定列表、详情、页签、HUD、搜索与弹窗，`EditTaskDetailsUI` 仅持有编辑草稿。
-
-- `QuestTask` 定义任务，任务、标签和子任务使用稳定 GUID。
-- `TaskOccurrence` 保存子任务进度、完成和发奖状态，普通任务日期为 `once`，每日任务为本地 `yyyy-MM-dd`。
-- `TaskCompletion` 保存完成时文本、标签、子任务、难度与实际奖励快照，`revoked` 标记撤销，旧数据默认 false。重新完成更新快照但保留原支付金额。
-- `TaskService` 负责 Upsert、Delete、SetSubtask、Complete、UndoCompletion、CanUndoCompletion、IsOverdue、SaveTag、DeleteTag、Query 和 RefreshDate。撤销检查历史 ID、任务存在性和日期。变更复制、验证、保存成功后才发出 Changed，失败不替换已提交内存。
-
-存档为 `Application.persistentDataPath/catquest-data.json`。当前 Windows 路径为 `%USERPROFILE%\AppData\LocalLow\DefaultCompany\Cat Quest\catquest-data.json`。
-
-保存先写 `.tmp`，原子替换并维护 `.bak`。主文件不可读时尝试有效备份并提示，恢复保存时将损坏原件保留为 `.corrupt.<GUID>`，不以损坏内容覆盖有效备份。名字、任务和成长共用本地存档。当前 schema 5 兼容早期仅名字、任务和 Focus 的版本。线上汇总不等于云存档恢复。
-
-浏览使用独立任务副本：普通 tab 只复制当前／一次性 occurrence，不复制历史收据；History 保留完整收据。tab 数量与未筛选的完整集合一致。顶栏直接读取名字和 EXP，避免复制历史。历史排序保留原有当前文化排序及相同键的稳定顺序。
-
-存档仍为 schema 5 的紧凑 UTF-8 JSON，磁盘格式不变；内存中的主档／备份校验缓存直接复用文件字节，避免每次保存重新压缩、校验时解压。代价是保留约两份文件大小的字节数组。每次保存仍逐字节比较实际文件，能检测同长度、同时间戳的外部修改；原子替换、损坏恢复、新版存档阻止写入及失败重试规则保持。
-
-桌面端达到 128KiB 的大存档可并行比较主档／备份缓存，等待比较完成后继续；JSON／Unity 操作留在调用线程。临时文件使用同一份 UTF-8 字节，原子替换成功后才将它发布为主档校验缓存。小存档与浏览器存储仍顺序执行。TrySave 仍在文件替换成功后才返回成功并发布状态／奖励通知，没有延迟保存队列。原子替换出现 I/O 错误时，只对已准备的文件替换最多再试两次（间隔 2／4ms），每次确认主档和备份仍与缓存字节完全一致；文件变化或持续失败即停止，不重复执行任务修改或奖励结算。
-
-保存 I/O 失败使用简洁的重试提示，不显示异常细节或本地路径；沿用现有错误弹窗，新版本存档的只读说明保持不变。
+Windows 任务记录的保存、迁移与备份见[存储指南](SQLITE_STORAGE.md)和[任务命令验证](Assets/Editor/SqliteTaskCommandVerification.cs)。
 
 ## 奖励与每日目标
 
@@ -71,13 +52,7 @@ Dashboard 显示真实姓名、等级、等级内经验、装备及权威属性�
 
 每阶段每日领取一次，按领取等级缩放取整，不占基础额度。普通和每日任务都算，子任务不单独算。撤销减少未领取进度，保留已领奖励。午夜重置且不结转未领取奖励。End Early 秒数计入专注目标，显示完整分钟并兼容旧分钟记录。Boss Ticket 随各档 Claim 发放，张数不随等级变化。旧版当天已自动发放的首任务票计入第一档。
 
-## 专注结算
-
-番茄钟专注与休息各 1–60 分钟，默认 25/5。正计时可超过三小时，倒计时为 1–180 分钟。只有番茄钟成功结算后进入休息。当前番茄钟 UI 提供确认取消，正计时和倒计时使用 End Focus，确认后结算有效时间，底层与历史提前结束规则继续兼容。
-
-基础货币为每完整分钟 0.5 EXP、每完整 5 分钟 1 鱼币，先按会话开始等级缩放再取整。每次前 240 分钟、每日跨模式前 480 分钟获得货币。每完整 25 分钟一券，专注每日独立最多 10 券。短会话不拼接奖励区间，货币用完后有效 25 分钟仍可满足每日目标。
-
-持久主控制器在切页和切应用后继续计时。休眠、暂停或超过 10 秒的不可验证更新间隔使会话失效，重启不奖励未完成会话。取消、无效、中断无奖励也不开始休息。保存失败冻结结算并等待 Retry Save，不能重复发奖。休息无奖励且可提前结束，跨午夜会话归结算日。详见[专注与伙伴](FOCUS_COMPANION.zh-CN.md)。
+计时模式、结算与重试见[专注指南](FOCUS_COMPANION.zh-CN.md)和[可执行检查](Assets/Editor/FocusImplementationVerification.cs)。
 
 ## 兼容与升级赠礼
 
@@ -129,7 +104,7 @@ Tasks 顶部提供 List / Calendar 切换。List 保留原五个分类及默认�
 
 ## 日历按钮表现
 
-今天使用蓝色日期标记，与选中日期底色分别表示。List / Calendar 选中项用藏蓝底白字，另一项用浅底深蓝字。Today 和 Add Task 使用蓝色主按钮，Filter 用天蓝，No Date 用浅青，Clear 用蓝灰。紧凑切片按钮使用 multiplier 2 并减薄阴影，详见[设计上下文](.impeccable.zh-CN.md#紧凑按钮外观)。
+今天使用蓝色日期标记，与选中日期底色分别表示。List / Calendar 选中项用藏蓝底白字，另一项用浅底深蓝字。Today 和 Add Task 使用蓝色主按钮，Filter 用天蓝，No Date 用浅青，Clear 用蓝灰。紧凑切片按钮使用 multiplier 2 并减薄阴影。
 
 月历格中的未来重复次数标为 `Daily · N`，打开后说明其预览性质。Preview 表示未来 Daily 的执行预览，不是已保存的执行记录，也不能提前完成。
 

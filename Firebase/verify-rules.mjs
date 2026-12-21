@@ -113,6 +113,21 @@ try {
   await check('own snapshot query allowed', () => assertSucceeds(getDocs(query(collection(db, 'leaderboard'), where('playerId', '==', uid)))));
   await check('anonymous ranking list denied', () => assertFails(getDocs(collection(testEnv.unauthenticatedContext().firestore(), 'leaderboard'))));
   await check('other private collection read denied', () => assertFails(getDocs(collection(db, 'privateTasks'))));
+  for (const privatePath of ['syncPlayers/owner','syncPlayers/owner/saves/main/records/profile',
+    'syncPlayers/owner/saves/main/changes/receipt','syncCodes/codeHash','syncGifts/giftHash']) {
+    await check(`private cloud API required for ${privatePath}`, async () => {
+      await testEnv.withSecurityRulesDisabled(async context => {
+        await setDoc(doc(context.firestore(), privatePath), {fixture:true});
+      });
+      for (const client of [db,owner('other-player'),testEnv.unauthenticatedContext().firestore()]) {
+        const target=doc(client,privatePath);
+        await assertFails(getDoc(target));
+        await assertFails(setDoc(target,{unlocked:true}));
+        await assertFails(deleteDoc(target));
+        await assertFails(getDocs(target.parent));
+      }
+    });
+  }
   await check('other collection write denied', () => assertFails(setDoc(doc(db, 'privateTasks', uid), { title: 'Private fixture' })));
   await check('leaderboard child-document write denied', () => assertFails(setDoc(doc(db, 'leaderboard', uid, 'tasks', 'private'), { title: 'Private fixture' })));
 

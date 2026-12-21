@@ -2,7 +2,7 @@
 
 [English](SETUP.md) | [简体中文](SETUP.zh-CN.md)
 
-当前 Windows 版本使用系统浏览器登录，随后通过 REST 连接 Firebase Authentication 和 Cloud Firestore。**不用安装 Firebase Unity SDK，也不用把 Firebase 的 JavaScript 示例粘进 Unity。** 登录不上传存档。只有手动开启排行榜参与后才上传九个汇总字段和六项已穿戴装备字段。
+本指南介绍 Windows 登录和公开排行榜。需要设置私人存档、一次性兑换码和其他平台时，请看[跨设备云同步](CLOUD_SYNC.zh-CN.md)。两种功能各自独立，默认关闭。Windows 使用系统浏览器登录，通过 REST 连接 Firebase Authentication 和 Cloud Firestore，无须安装 Firebase Unity SDK。
 
 ## 1. 创建 Firebase 项目并取得两个值
 
@@ -76,7 +76,7 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes --project '�
 4. 在 Firestore **Data → leaderboard → 当前 Firebase UID** 查看记录，应只有：`playerId`、`playerName`、`bossStage`、`totalTasksCompleted`、`totalFocusMinutes`、`power`、`catLevel`、`updatedAt`，以及 `weaponId`、`weaponLevel`、`bodyId`、`bodyLevel`、`headId`、`headLevel`。
 5. 完成一个任务或有效 Focus，检查汇总更新。退出并重启，检查登录恢复。Sign out 后检查本地任务仍在。用原账号登录后关闭参与，确认文档删除。断网时会显示等待移除，联网并认证后才完成。
 
-排行榜页面已实现四种排名及个人名次。登录后可读取已发布的汇总数据。云存档备份和换设备恢复不在当前范围内。规则只开放排行榜汇总读取，其他玩家不能修改你的记录。
+排行榜页面已实现四种排名及个人名次。登录后可读取已发布的汇总数据。其他玩家不能修改你的记录，也不能通过排行榜读取你的私人存档。
 
 ## 常见问题
 
@@ -99,9 +99,9 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes --project '�
 
 ## 实现边界与数据一致性
 
-仓库不提供已部署的 Firebase 项目或云端凭证。Google 浏览器登录使用授权码和 S256 PKCE，Firebase Authentication 与 Firestore 使用 REST，不需 Unity SDK。API key 和 client ID 是项目标识，不是管理凭证。刷新 token 仅在 Windows Credential Manager，按项目与本地存档位置区分，访问 token 只留内存，不记录 OAuth 回调或 token。
+仓库不提供已部署的 Firebase 项目或云端凭证。Google 浏览器登录使用授权码和 S256 PKCE，Firebase Authentication 与 Firestore 使用 REST，无须 Unity SDK。API key 和 client ID 用于识别项目。Windows 将刷新 token 保存在 Credential Manager，按项目与本地存档位置区分，访问 token 只留内存，不记录 OAuth 回调或 token。
 
-首次参与绑定的 UID 在退出后保留，当前阶段没有存档转移或每账号独立本地档案。云数据仅是可替换排名快照，规则验证所有权和结构，不能证明离线进度真实，不是防作弊后端。
+首次参与绑定的 UID 在退出后保留。公开排行榜只保存可替换的排名快照。规则验证所有权和结构，无法证明离线进度真实。私人存档使用独立的受保护接口。
 
 普通 Boss 统计报告已解锁最高 Boss，Boss 3 获胜后为 `3 + current masterStage`。Power 使用当前最终装备属性。任务总数是不同且未撤销完成执行数，包含达到奖励上限后的完成。Focus 汇总不同有效 Completed/EndedEarly 的有效秒数再向下取分钟，缺失时用旧有效分钟，奖励额度不减少该统计。
 
@@ -156,4 +156,4 @@ npm 文件、模拟器日志、results/results.json 与 JSON/HTML 覆盖率留�
 
 实现参考：[Google Desktop OAuth](https://developers.google.com/identity/protocols/oauth2/native-app)、[Firebase Auth REST](https://firebase.google.com/docs/reference/rest/auth)、[外部客户端](https://cloud.google.com/identity-platform/docs/web/google)、[Firestore REST](https://firebase.google.com/docs/firestore/use-rest-api)、[写入前置条件](https://firebase.google.com/docs/firestore/reference/rest/v1/Precondition)、[服务器时间戳](https://firebase.google.com/docs/firestore/reference/rest/v1/Write)、[Unity 桌面限制](https://firebase.google.com/docs/unity/setup#desktop-workflow)。
 
-新版客户端发布前须部署更新后的 firestore.rules。旧八字段记录仍兼容；玩家用新版同步后才会显示穿戴装备。不会上传整个背包或私密任务内容。
+新版客户端发布前须部署更新后的 firestore.rules。旧八字段记录仍兼容。玩家用新版发布后才会显示穿戴装备。公开排行榜不会收到整个背包或私密任务内容。

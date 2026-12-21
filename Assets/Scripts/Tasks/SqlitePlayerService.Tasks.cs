@@ -26,11 +26,23 @@ public sealed partial class SqlitePlayerService
         var ids = new HashSet<string>(task.tagIds ?? new List<string>(), StringComparer.Ordinal);
         return tx.Tags().Where(t => ids.Contains(t.id)).ToList();
     }
-    public async Task<OperationResult<bool>> RefreshDateAsync()
+    Task<OperationResult<bool>> pendingDateRefresh;
+    string pendingDay;
+
+    public Task<OperationResult<bool>> RefreshDateAsync()
     {
         DateTime local = clock.LocalNow;
         string today = TaskService.DateKey(local);
-        if (sqlObservedTaskDay == today) return new OperationResult<bool> { Succeeded = true, Value = true, Version = sqlObservedTaskVersion };
+        if (pendingDay == today && pendingDateRefresh != null && !pendingDateRefresh.IsCompleted)
+            return pendingDateRefresh;
+        if (sqlObservedTaskDay == today)
+            return Task.FromResult(new OperationResult<bool> { Succeeded = true, Value = true, Version = sqlObservedTaskVersion });
+        pendingDay = today;
+        return pendingDateRefresh = RefreshDayAsync(local, today);
+    }
+
+    async Task<OperationResult<bool>> RefreshDayAsync(DateTime local, string today)
+    {
         var result = await ExecuteCommandAsync(tx => {
             foreach (var task in tx.ActiveTasks().Where(t => t.daily && SqlTaskEligible(t, local))) {
                 string id = SqlOccurrenceId(task.id, today);
@@ -39,11 +51,45 @@ public sealed partial class SqlitePlayerService
             }
             return true;
         });
-        if (result.Succeeded) { sqlObservedTaskDay = today; sqlObservedTaskVersion = result.Version; }
+        if (result.Succeeded) {
+            sqlObservedTaskDay = today;
+            sqlObservedTaskVersion = result.Version;
+        }
         return result;
     }
     public Task<OperationResult<string>> UpsertAsync(QuestTask draft, IEnumerable<string> completedSubtasks)
         => SqlUpsertAsync(draft, completedSubtasks, null);
+
+    public sealed class EditSnapshot
+    {
+        internal QuestTask task;
+        internal TaskOccurrence progress;
+        internal string epoch;
+    }
+
+    public EditSnapshot CaptureEdit(QuestTask original, IEnumerable<string> completed)
+    {
+        if (original==null || string.IsNullOrEmpty(original.id)) return null;
+        return new EditSnapshot {
+            task=original.DetachedCopy(), epoch=CloudEnabled ? cloud.epoch : null,
+            progress=new TaskOccurrence {
+                taskId=original.id, day=SqlTaskDay(original,TaskService.DateKey(clock.LocalNow)),
+                completedSubtaskIds=(completed??Array.Empty<string>()).ToList()
+            }
+        };
+    }
+
+    public Task<OperationResult<string>> UpsertAsync(QuestTask draft, IEnumerable<string> completed,EditSnapshot opened)
+        => SqlUpsertAsync(draft,completed,(tx,task,today)=>{
+            if(opened==null) return;
+            if(opened.task.id!=task.id || opened.epoch!=(CloudEnabled ? cloud.epoch : null))
+                throw new PlayerCommandException("The active save changed. Reopen this task before editing.");
+            if(CloudEnabled) {
+                if(opened.task.daily && opened.progress.day!=today)
+                    throw new PlayerCommandException("A new day has started. Reopen the task to review today's progress.");
+                SqlitePlayerRepository.ApplyDraftBase(tx,opened.task,opened.progress);
+            }
+        });
 
     Task<OperationResult<string>> SqlUpsertAsync(QuestTask draft, IEnumerable<string> completedSubtasks,
         Action<IPlayerTransaction, QuestTask, string> guard)
@@ -145,7 +191,7 @@ public sealed partial class SqlitePlayerService
                 var profile = tx.Read<PlayerData>(PlayerRecordKind.Profile, "profile");
                 var rewardDay = SqlRewardDay(tx, today);
                 TaskService.CatLevel(profile.experience, out int level, out _, out _);
-                var amount = SqlTaskAllowance(task.difficulty, rewardDay, level);
+                var amount = CloudEnabled ? default : SqlTaskAllowance(task.difficulty, rewardDay, level);
                 SqlAddRewards(profile, amount);
                 rewardDay.firstTaskSettled = true;
                 rewardDay.taskExperience = checked(rewardDay.taskExperience + amount.experience);
@@ -155,7 +201,7 @@ public sealed partial class SqlitePlayerService
                     completedUtc = completedUtc, completedLocalDay = today, rewardedLocalDay = today,
                     snapshot = task.DetachedCopy(), tagNames = tags.Select(t => t.name).ToList(), tagColors = tags.Select(t => t.colorHex).ToList(),
                     fishCoins = amount.fishCoins, experience = amount.experience, tickets = amount.tickets };
-                tx.Put(PlayerRecordKind.Profile, profile); tx.Put(PlayerRecordKind.RewardDays, rewardDay);
+                if (!CloudEnabled) { tx.Put(PlayerRecordKind.Profile, profile); tx.Put(PlayerRecordKind.RewardDays, rewardDay); }
                 tx.Put(PlayerRecordKind.History, receipt);
             } else if (receipt != null && receipt.revoked) {
                 receipt.revoked = false; receipt.completedUtc = completedUtc; receipt.completedLocalDay = today;

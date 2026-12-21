@@ -4,19 +4,7 @@
 
 Specification: `D:/Downloads/Cat Quest.pdf`, sections 4.5.4–4.5.5 (PDF pages 62–68). This historical local PDF is not distributed in the repository. Equipment acquisition, upgrade, equip/unequip and stat modifiers are implemented. See EQUIPMENT.md.
 
-## Rules
-
-- Cat stats derive from saved EXP using the existing level curve: HP `100 + 10*(level-1)`, ATK/DEF `5 + level-1`, ASPD `1.00`.
-- Power is display-only: `round(HP + 10*ATK + 8*DEF + 100*ASPD)`.
-- Damage is `max(1, round(ATK - 0.5*DEF))`. The document does not define half ties. This implementation consistently rounds .5 away from zero.
-- First hit is after one attack interval. Subsequent hits occur every `1 / ASPD` seconds. Cat wins simultaneous lethal hits. The 120-second battle limit excludes the introductory run.
-- BattleSimulation uses attack counters and double-precision times. Frame rate and animation events cannot award damage or affect the outcome.
-- Each confirmed entry atomically records immutable stats and spends one ticket. A valid defeat or explicit stop consumes it. Technical errors/timeouts and unfinished attempts found on startup refund exactly once.
-- Settlement recomputes the outcome from the saved snapshot and commits reward, mastery, result and unlocks together. Failed writes can be retried without duplicate rewards.
-- Normal bosses: Cyclope (170/13/8/1.00), Orc (340/25/15/1.00), Demon (650/40/24/1.10), in HP/ATK/DEF/ASPD order. Orc needs a Cyclope victory and level 10. Demon needs an Orc victory and level 20.
-- First victories award 30/60/100 EXP. Subsequent normal-boss victories award 10/20/30 EXP respectively, including equipment milestones. These ticket-funded battle rewards are separate from the task and Focus caps. Existing settled receipts are not paid again. Wins 5/10/15 create pending equipment claims. The three chests award Weapon at 5 wins, Body at 10 and Head at 15, directly on click. Existing owned components and pending claims are preserved. Repeat Fish rewards begin after three components have actually been claimed.
-- Master unlocks after Demon. Boss identity still rotates Cyclope/Orc/Demon, but strength grows continuously by stage without resetting at rotations. For `p=(n-1)/3.0`, HP/ATK/DEF/ASPD are `round(680+100*p) / round(41+3.6*p) / round(25+2*p) / (1.12+0.02*p)`. Master 1 starts slightly above normal Demon; existing saved battle snapshots retain their original stats. Only the current stage is enterable. Its first victory awards `50+10*n` EXP and `25+5*n` Fish, then advances the stage.
-- Save schema 5 preserves older task, focus, currency and XP data. It adds boss mastery, pending claims, battle receipts/snapshots and the next Master stage.
+Combat math lives in [BattleRules](Assets/Scripts/Battle/BattleRules.cs). Entry, settlement, mastery and interrupted-entry recovery have [executable examples](Assets/Editor/BattleVerification.cs).
 
 ## Presentation
 

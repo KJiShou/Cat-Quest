@@ -192,7 +192,7 @@ public sealed partial class SqlitePlayerRepository : IPlayerRepository
         catch { try { database.Execute("ROLLBACK"); } catch (SQLiteException) { } throw; }
         finally { transaction.Active = false; }
     });
-    sealed class Transaction : IPlayerTransaction
+    sealed partial class Transaction : IPlayerTransaction
     {
         readonly SQLiteConnection db;
         readonly bool readOnly;
@@ -202,10 +202,19 @@ public sealed partial class SqlitePlayerRepository : IPlayerRepository
         void Check() { if (!Active) throw new InvalidOperationException("The transaction has ended."); }
         public T Read<T>(PlayerRecordKind kind, string id) where T : class { Check(); return string.IsNullOrEmpty(id) ? null : Query<T>(new PlayerRecordQuery { Kind = kind, Id = id, Limit = 1 }).FirstOrDefault(); }
         public IReadOnlyList<T> Query<T>(PlayerRecordQuery query) where T : class { Check(); return SqlitePlayerRepository.Query<T>(db, Freeze(query)); }
-        public void Put<T>(PlayerRecordKind kind, T record) where T : class { Check(); if (readOnly) throw new InvalidOperationException("Read-only query."); SqlitePlayerSchema.Put(db, SqlitePlayerSchema.Get(kind), record); Changed.Add(kind); if(record is TaskOccurrence occurrence&&occurrence.day=="once")Changed.Add(PlayerRecordKind.Tasks); }
+        public void Put<T>(PlayerRecordKind kind, T record) where T : class {
+            Check();
+            if (readOnly) throw new InvalidOperationException("Read-only query.");
+            var map = SqlitePlayerSchema.Get(kind);
+            if (Capture != null) Remember(kind,map.Id(record));
+            SqlitePlayerSchema.Put(db,map,record);
+            Changed.Add(kind);
+            if(record is TaskOccurrence occurrence&&occurrence.day=="once")Changed.Add(PlayerRecordKind.Tasks);
+        }
         public void Delete(PlayerRecordKind kind, string id) {
             Check();
             if (readOnly || string.IsNullOrEmpty(id)) throw new InvalidOperationException("Invalid record deletion.");
+            Remember(kind,id);
             if (SqlitePlayerSchema.Get(kind).Singleton) throw new ArgumentException("Singleton records cannot be deleted by a command.");
             if (kind == PlayerRecordKind.History)
                 db.Execute("UPDATE cq_totals SET taskCount=taskCount-(SELECT COUNT(*) FROM cq_History WHERE id=? AND state=0) WHERE id=1", id);
@@ -274,6 +283,7 @@ public sealed partial class SqlitePlayerRepository : IPlayerRepository
         {
             Check();
             if (readOnly) throw new InvalidOperationException("Read-only query.");
+            Remember(PlayerRecordKind.Mail,id);
             if (db.Execute("INSERT INTO cq_mail_state VALUES(?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state WHERE cq_mail_state.state<excluded.state", id, state) > 0)
                 Changed.Add(PlayerRecordKind.Mail);
         }

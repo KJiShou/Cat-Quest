@@ -22,7 +22,7 @@ In **Settings → Show on Dashboard**, independent switches show or hide **Tasks
 - Opening the page, changing category, pressing Refresh, or a change in account/publication state refreshes the ranking. There is no continuous polling. Closing the page cancels its own requests without cancelling publication.
 - Signed-in users can view rankings without participating. Signed-out, empty, unpublished, opted-out, wrong-account and failed-read states are explicit. Account opens the existing Settings account modal.
 
-Tasks, Focus, rewards and progression remain local and authoritative. The nine aggregate fields include the lifetime chest count. Six equipped-item fields (ID and level for Weapon, Body and Head) are also read and published. Inventory, unequipped items and private productivity data are not uploaded. The display name is user-selected. Google names, emails and private productivity content are not ranking fields. This is not a cheat-resistant server-authoritative competition.
+Tasks, Focus, rewards and progression remain local and authoritative. The [publication rules](Firebase/firestore.rules) define the public progression and equipped-item fields. Inventory, unequipped items and private productivity data are not uploaded. The display name is user-selected. Google names, emails and private productivity content are not ranking fields. This is not a cheat-resistant server-authoritative competition.
 
 ## Firebase deployment
 

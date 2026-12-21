@@ -15,11 +15,11 @@ Open Settings from the existing gear in the main header. The modal uses the proj
 - **Dashboard leaderboard** selects Boss Stage, Tasks Completed, Focus Minutes or Power. It saves immediately and controls the Dashboard preview and View All destination. Older saves default to Focus Minutes.
 - **Show on Dashboard** independently controls Tasks, Daily rewards, Focus, Leaderboard and Character. All start visible. Changes save immediately. Failed writes restore the committed switches. Hidden cards leave the layout and empty rows collapse. When no top cards remain, the quick-action row keeps its compact height. With all five hidden, a short message points back to Settings. These settings affect only Dashboard presentation: hiding Focus does not cancel its timer, and hidden features remain available from their sidebar pages. The chosen ranking category is retained while its card is hidden.
 - Close, Escape and the backdrop return from a subview or close Settings. Closing restores focus to the header gear. Tab/Shift+Tab stay within the active view, and keyboard selection scrolls tag actions into view.
-- Settings use the existing local `catquest-data.json` transaction/backup path through `TaskService.SaveSettings`. New players and older saves without settings receive defaults: notifications on, sound and music `1.0` (100%). Existing saved volumes, including mute, and task/progression data are retained.
+- New players and older saves without settings receive defaults: notifications on, sound and music `1.0` (100%). Existing saved volumes, including mute, and task/progression data are retained.
 
 ## Import and export
 
-**Export** opens the Windows file picker to save a JSON copy of your local tasks, settings and progress. **Import** opens a JSON file and asks before replacing local progress. Cat Quest keeps a separate recovery copy beside the active save named `catquest-data.json.before-import-<id>.json`. You can select that copy with Import to undo a restore. Account ownership, credentials and leaderboard sharing preferences stay on the device. Finish active Focus sessions and battles before transferring a backup, and finish Rest before importing. Backups support up to 4,194,304 JSON characters.
+Use **Export** to create a portable backup and **Import** to restore one. Finish active Focus sessions and battles before transfer, and finish Rest before importing. For Windows backup formats and recovery copies, see the [storage guide](SQLITE_STORAGE.md).
 
 ## Tag Manage
 
@@ -33,7 +33,7 @@ Delete requires confirmation showing the number of affected tasks. It detaches t
 
 Account supports a local, validated display name (1–20 characters). Saving it updates the player username and leaderboard name together in one local transaction; a failed save preserves both previous names. Account also supports Google browser sign-in, sign-out and optional statistics sharing. Until the connection asset is configured, the sign-in button is disabled with an explanation. Local settings, tasks and progress remain available. Closing Account/Settings cancels an outstanding sign-in attempt.
 
-Google sign-in alone does not publish data. Enabling sharing publishes only `playerId`, `playerName`, `bossStage`, `totalTasksCompleted`, `totalFocusMinutes`, `power`, `catLevel` and server `updatedAt`. Task titles/descriptions/schedules/tags, goals, responsibilities, AI content and detailed local history are excluded. The main Unity save remains authoritative. This is aggregate publication, not player-save backup or cloud restore. The separate [Leaderboard page](LEADERBOARD.md) reads these published aggregates after sign-in.
+Leaderboard sharing is opt-in. Other players can see your chosen display name, progression totals and equipped gear. Leaderboard uploads exclude tasks, schedules, AI conversations and detailed history. The [publication rules](Firebase/firestore.rules) define the accepted fields.
 
 The first sharing opt-in binds this save to the Firebase UID. Sign-out retains local progress and that ownership binding. Wrong-account publication is refused. Another device's publication pauses sharing and offers an explicit comparison/replacement instead of merging totals. Turning sharing off stops uploads and queues removal. Offline removal remains visibly pending. Network failure cannot undo local task, Focus, equipment or reward results.
 
@@ -94,6 +94,6 @@ smoke instructions. Never paste credentials into reports or source files.
 
 ## Button appearance and task-view preference
 
-Settings follows the [compact button palette](.impeccable.md#compact-button-appearance): sky-blue secondary actions, blue primary actions, pale-red destructive actions and navy/white selected ranking/default-tab choices. Affected sliced controls use multiplier 2 and thinner shadows. Tag colors and account branding remain exceptions.
+Settings follows the compact button palette: sky-blue secondary actions, blue primary actions, pale-red destructive actions and navy/white selected ranking/default-tab choices. Affected sliced controls use multiplier 2 and thinner shadows. Tag colors and account branding remain exceptions.
 
 Default task tab applies to the first List entry after launch. Within the same run, List retains each tab's search, filters, selection and scroll, while Calendar retains its independent month and selection. Restarting starts in List with the saved default tab.

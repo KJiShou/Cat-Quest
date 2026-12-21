@@ -35,11 +35,7 @@ keeps the current arrow or hover hand without a visual jump.
 
 Button hover uses `PNG/Outline/Default/hand_point.png` from the same pack, copied
 unchanged to `Assets/Resources/Cursors/KenneyHandPoint.png`, with fingertip hotspot
-`(9, 3)`. Its import settings match the arrow. `AppCursor` reuses raycast storage
-and checks the EventSystem's top hit and click-handler hierarchy each frame.
-it does not add listeners/components to buttons or interfere with JuicyButton.
-Keyboard selection alone does not change the mouse cursor. Sliders, toggles and
-text fields retain the arrow unless their actual click handler is a Button.
+`(9, 3)`. Its import settings match the arrow.
 
 Source: https://opengameart.org/content/cursor-pack-1 (Kenney, CC0).
 The original license is preserved in `Assets/Resources/Cursors/Kenney-License.txt`.
@@ -49,9 +45,7 @@ The prior reference component was SimpleCasual's
 `Prefabs/Prefabs_Component_UI_Etc/Tutorial_Focus_Icon_Hand.prefab`. No page layout,
 typography or button feedback is changed by this cursor artwork substitution.
 
-Focus loss, pointer leaving the client viewport, cursor locking, disabling the
-component and application exit restore the system cursor. The component does not
-change cursor visibility/locking, time scale, selection or pointer events.
+[AppCursor](Assets/Scripts/UI/AppCursor.cs) handles hover detection and restores the system cursor.
 
 ## Manual visual check
 

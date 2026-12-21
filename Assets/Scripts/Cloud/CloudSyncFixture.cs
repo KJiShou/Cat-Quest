@@ -1,0 +1,220 @@
+#if UNITY_EDITOR || CATQUEST_CLOUD_FIXTURE
+using System;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEngine;
+
+// Used only in the editor and dedicated emulator test builds.
+public static partial class CloudSyncFixture
+{
+    sealed class Wire : ICloudTransport, IDisposable
+    {
+        const string Endpoint = "http://127.0.0.1:5001/demo-catquest-sync/asia-southeast1/catQuestSync";
+        public string Owner { get; set; } = "emulator-player";
+        public int Requests;
+        public long BytesSent,BytesReceived;
+        public bool Offline, DropReply;
+        public TaskCompletionSource<bool> PullArrived, ReleasePull;
+        readonly HttpClient client = new HttpClient(new HttpClientHandler { UseProxy=false, AllowAutoRedirect=false });
+        public Wire(string token) { client.DefaultRequestHeaders.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",token); }
+        public async Task<CloudReply> SendAsync(CloudRequest request)
+        {
+            if (Offline) throw new CloudFailure("Simulated offline device.");
+            string json=JsonUtility.ToJson(request);
+            Interlocked.Increment(ref Requests);
+            Interlocked.Add(ref BytesSent,Encoding.UTF8.GetByteCount(json));
+            using var payload = new StringContent(json,Encoding.UTF8,"application/json");
+            using var response = await client.PostAsync(Endpoint,payload);
+            string data=await response.Content.ReadAsStringAsync();
+            Interlocked.Add(ref BytesReceived,Encoding.UTF8.GetByteCount(data));
+            var result=JsonUtility.FromJson<CloudReply>(data);
+            if (!response.IsSuccessStatusCode) throw new CloudFailure(result.message ?? "HTTP failure for "+request.command,(long)response.StatusCode);
+            if(request.action=="pull" && PullArrived?.TrySetResult(true)==true)
+                await ReleasePull.Task;
+            if (DropReply && request.action=="push") { DropReply=false; throw new CloudFailure("Lost acknowledgement."); }
+            return result;
+        }
+        public void Dispose() { client.Dispose(); }
+    }
+    sealed class Clock : ITaskClock
+    {
+        public DateTime Now=DateTime.UtcNow.AddHours(-1);
+        public DateTime LocalNow => Now.ToLocalTime();
+        public DateTime UtcNow => Now;
+    }
+    static void Check(bool ok,string label) { if(!ok) throw new Exception("Cloud verification failed - "+label); }
+    static T Success<T>(OperationResult<T> operation) {
+        Check(operation.Succeeded, operation.Message+" "+operation.Error);
+        return operation.Value;
+    }
+    static async Task Sync(SqlitePlayerService s) { Check(await s.SyncCloudAsync(),s.CloudMessage); }
+    public static async Task Verify(string token,string code,string dir)
+    {
+        using var wire=new Wire(token);
+        var clock=new Clock();
+        async Task<SqlitePlayerService> Open(string file) {
+            var s=new SqlitePlayerService(new SqlitePlayerRepository(Path.Combine(dir,file+".sqlite3")),clock);
+            Success(await s.InitializeAsync());
+            s.CloudTransport=wire;
+            return s;
+        }
+        var a=await Open("desktop");
+        var b=await Open("phone");
+        try {
+            Check(!a.CloudEnabled && !b.CloudEnabled,"default off");
+            Check(!await a.CloudAccessAsync(),"initial access");
+            Check(await a.CloudAccessAsync(code) && await b.CloudAccessAsync(),"account entitlement");
+            var task=new QuestTask{title="Read",description="Original"};
+            var id=Success(await a.UpsertAsync(task,Array.Empty<string>()));
+            string desktopTag=Success(await a.SaveTagAsync(null,"Shared Label"));
+            string mobileTag=Success(await b.SaveTagAsync(null,"shared label"));
+            var call=new QuestTask {title="Call"};
+            call.tagIds.Add(mobileTag);
+            var mobileId=Success(await b.UpsertAsync(call,Array.Empty<string>()));
+            await a.EnableCloudAsync(await a.CompareCloudAsync(),true,false);
+            int calls=wire.Requests;
+            wire.Owner="different-account";
+            Check(!await a.SyncCloudAsync() && wire.Requests==calls,"wrong account blocked before network access");
+            wire.Owner="emulator-player";
+            await Sync(a);
+            var preview=await b.CompareCloudAsync();
+            Check(preview.RequiresChoice && preview.Importable(false).Any(r=>r.id==mobileId),"import preview");
+            await b.EnableCloudAsync(preview,false,true);
+            await Sync(a);
+            Check(Success(await a.GetTaskAsync(mobileId))?.title=="Call","selective import");
+            Check(Success(await a.GetTaskAsync(mobileId)).tagIds.Single()==desktopTag &&
+                a.TaskSnapshot.tags.All(t=>t.id!=mobileTag),"import reuses the master's tag");
+            Success(await a.RenamePlayerAsync("Pip"));
+            Success(await b.RenamePlayerAsync("Tom"));
+            await Sync(a); await Sync(b);
+            var nameConflict=b.CloudConflicts.Single();
+            var naming=new CloudMergeDraft(nameConflict);
+            Check(naming.Steps.Single().Name=="Display name","profile name field choice");
+            naming.Steps[0].EditText("Milo");
+            await b.ResolveCloudAsync(nameConflict,"edit",naming.ToJson()); await Sync(a);
+            Check(a.PlayerName=="Milo" && b.PlayerName=="Milo" && a.FishCoins==0 && !a.CloudConflicts.Any(),
+                "profile choice cannot change balance");
+            async Task Edit(SqlitePlayerService s,string title,string description) {
+                var t=Success(await s.GetTaskAsync(id)); t.title=title; t.description=description;
+                Success(await s.UpsertAsync(t,Array.Empty<string>()));
+            }
+            await Edit(a,"A","Original"); await Edit(b,"Read","B");
+            await Task.WhenAll(Sync(a),Sync(b)); await Sync(a); await Sync(b);
+            var updated=Success(await a.GetTaskAsync(id));
+            Check(updated.title=="A" && updated.description=="B","independent fields");
+            await Edit(a,"mine","B"); await Edit(b,"remote","B");
+            await Sync(a); await Sync(b); await Sync(a);
+            Check(a.CloudConflicts.Count==1,"same field retained");
+            await b.ResolveCloudAsync(b.CloudConflicts.Single(),"mine");
+            await Sync(a);
+            Check(Success(await a.GetTaskAsync(id)).title=="remote" && !a.CloudConflicts.Any(),"manual resolve");
+            var draft=Success(await b.GetTaskAsync(id));
+            var baseline=b.CaptureEdit(draft,Array.Empty<string>());
+            await Edit(a,"remote","Changed while open");
+            await Sync(a); await Sync(b);
+            draft.title="Saved later";
+            Success(await b.UpsertAsync(draft,Array.Empty<string>(),baseline));
+            await Sync(b); await Sync(a);
+            var merged=Success(await a.GetTaskAsync(id));
+            Check(merged.title=="Saved later" && merged.description=="Changed while open","draft spans a pull");
+            baseline=b.CaptureEdit(merged,Array.Empty<string>());
+            await Edit(a,"Laptop title",merged.description);
+            await Sync(a); await Sync(b);
+            merged.title="Phone title";
+            Success(await b.UpsertAsync(merged,Array.Empty<string>(),baseline));
+            await Sync(b);
+            Check(b.CloudConflicts.Count==1 && b.CloudConflicts[0].mine.Contains("Phone title")
+                && b.CloudConflicts[0].remote.Contains("Laptop title"),"simultaneous typing retained");
+            await b.ResolveCloudAsync(b.CloudConflicts.Single(),"remote"); await Sync(a);
+            wire.Offline=true;
+            Success(await b.CompleteAsync(id,true));
+            Check(b.Experience==0 && b.CloudPending>0,"pending reward not spendable");
+            Check(!(await b.ExchangeBossTicketAsync(1,"",Guid.NewGuid().ToString("N"))).Succeeded,"no offline spend");
+            await b.CloseAsync(); b=await Open("phone");
+            Check(b.CloudEnabled && b.CloudPending>0,"durable pending changes");
+            wire.Offline=false;
+            Success(await a.DeleteAsync(id)); await Sync(a);
+            wire.DropReply=true;
+            Check(!await b.SyncCloudAsync(),"acknowledgement loss");
+            await Sync(b); await Sync(a);
+            Check(a.Experience==25 && b.Experience==25 && a.FishCoins==10 && b.FishCoins==10,"replayed exactly once");
+            var history=Success(await b.QueryHistoryPageAsync());
+            Check(Success(await b.GetTaskAsync(id))==null && history.TotalCount==1 &&
+                history.Rows.Single().history.taskId==id,"deleted task keeps history");
+            for(int i=0;i<4;i++) {
+                string tid=Success(await a.UpsertAsync(new QuestTask{title="Daily "+i},Array.Empty<string>()));
+                Success(await a.CompleteAsync(tid,true));
+            }
+            await Sync(a); await Sync(b);
+            Check(a.RewardLevel>=2 && b.RewardLevel>=2,"server rewards");
+            var sid=Success(await a.BeginFocusAsync());
+            await Sync(a); await Sync(b);
+            Check(Success(await b.FocusReceiptAsync(sid))?.status==FocusSessionStatus.Running,"remote timer");
+            clock.Now=clock.Now.AddMinutes(25);
+            Success(await b.FinishFocusAsync(sid,1500,false)); await Sync(b); await Sync(a);
+            Check(a.Tickets==1 && b.Tickets==1,"single focus payment");
+            wire.PullArrived=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            wire.ReleasePull=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var oldPoll=Sync(a);
+            Check(await Task.WhenAny(wire.PullArrived.Task,oldPoll)==wire.PullArrived.Task,"poll held");
+            Task<OperationResult<LootReceipt>> draw;
+            try {
+                draw=a.DrawLootAsync(1,Guid.NewGuid().ToString("N"));
+                Check(!draw.IsCompleted,"spending waits for the outstanding poll");
+            } finally { wire.ReleasePull.TrySetResult(true); }
+            await oldPoll;
+            var receipt=Success(await draw);
+            Check(a.Tickets==0,"older response cannot rewind a confirmed draw");
+            await Sync(b);
+            Check(a.Tickets==0 && b.Tickets==0 && receipt.drops.Length==1,"server draw");
+            await a.ChangeCloudZoneAsync("UTC+08:00"); await Sync(b);
+            Check(b.CloudZone=="UTC+08:00","shared time zone");
+            // Emulate a suspended phone waking the morning after timer expiry.
+            clock.Now=DateTime.UtcNow.Date.AddDays(-2).AddHours(15).AddMinutes(30);
+            var beforeMidnight=TaskService.DateKey(a.LocalNow);
+            var timer=Success(await a.BeginFocusAsync());
+            clock.Now=clock.Now.AddHours(10);
+            var delayed=Success(await a.FinishFocusAsync(timer,1500,false));
+            Check(delayed.rewardDay==beforeMidnight && delayed.tickets==0,"pending timer day");
+            await Sync(a); await Sync(b);
+            var settled=Success(await b.FocusReceiptAsync(timer));
+            Check(settled.rewardDay==beforeMidnight && settled.tickets==1,"timer expiry day survives late delivery");
+            clock.Now=DateTime.UtcNow.AddHours(-1);
+            await b.PauseCloudAsync();
+            calls=wire.Requests;
+            await b.CloseAsync(); b=await Open("phone");
+            Success(await b.SaveSettingsAsync(new AppSettings { soundVolume=.27f, musicVolume=.5f }));
+            Check(wire.Requests==calls && !b.CloudEnabled,"no upload on restart with sync disabled");
+            var resume=await b.CompareCloudAsync();
+            Check(!resume.RequiresChoice,"device settings and startup do not fork the save");
+            await b.EnableCloudAsync(resume,false,false);
+            await b.PauseCloudAsync();
+            Success(await b.UpsertAsync(new QuestTask{title="Local only"},Array.Empty<string>()));
+            for (int i=0;i<52;i++)
+                Success(await b.UpsertAsync(new QuestTask{title="Pending "+i},Array.Empty<string>()));
+            Check(!b.CloudEnabled && a.CloudEnabled && !await b.SyncCloudAsync(),"per-device opt out");
+            var reconnect=await b.CompareCloudAsync();
+            Check(reconnect.RequiresChoice,"re-enable after local changes");
+            await b.EnableCloudAsync(reconnect,false,true);
+            await Sync(a);
+            Check(a.TaskSnapshot.tasks.Any(t=>t.title=="Local only"),"re-enable and import");
+            Check(a.TaskSnapshot.tasks.Count(t=>t.title.StartsWith("Pending ",StringComparison.Ordinal))==52,
+                "all pages of unfinished tasks arrived");
+            var full=await b.CompareCloudAsync();
+            // The dashboard hides finished one-off tasks. Compare the two
+            // complete sets of persisted record IDs, including history.
+            Check(full.RemoteRows.Count>100 && full.RemoteRows.Count==full.LocalRows.Count &&
+                full.RemoteRows.Select(r=>r.Key).OrderBy(k=>k,StringComparer.Ordinal)
+                    .SequenceEqual(full.LocalRows.Select(r=>r.Key).OrderBy(k=>k,StringComparer.Ordinal)),
+                "paginated snapshot");
+            Check(Math.Abs(b.Settings.soundVolume-.27f)<.001f && !b.AccountSettings.uploadEnabled,
+                "local device preferences and ranking consent remain independent");
+            Debug.Log("CLOUD_WIRE requests="+wire.Requests+" uploadBytes="+wire.BytesSent+" downloadBytes="+wire.BytesReceived);
+        } finally { await a.CloseAsync(); await b.CloseAsync(); }
+    }
+}
+#endif

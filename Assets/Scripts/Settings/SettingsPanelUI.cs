@@ -41,6 +41,7 @@ public sealed class SettingsPanelUI : MonoBehaviour
     public Color settingsInk = new Color32(35, 78, 125, 255);
     SqlitePlayerService service;
     AccountController account;
+    CloudSettings cloud;
     SettingsAudio audioPlayer;
     GameObject returnFocus;
     string editingTagId, deletingTagId, selectedColor = TagColors.DefaultHex;
@@ -62,6 +63,7 @@ public sealed class SettingsPanelUI : MonoBehaviour
         initialized = true;
         service = GameDataManager.EnsureInstance().Service;
         account = AccountController.EnsureInstance();
+        if (AppPlatform.CloudSupported && !DemoProfile.IsActive) cloud = new CloudSettings(this,account,service);
         audioPlayer = SettingsAudio.EnsureInstance();
         close.onClick.AddListener(Close);
         importBackup.onClick.AddListener(() => TransferBackup(false));
@@ -140,6 +142,7 @@ public sealed class SettingsPanelUI : MonoBehaviour
     void OnDisable()
     {
         if (!initialized) return;
+        cloud?.Dismiss();
         soundCommit.Flush(); musicCommit.Flush();
         if (audioPlayer) audioPlayer.ApplySaved();
         if (subscribed) { service.Changed -= OnDataChanged; account.Changed -= RefreshAccount; subscribed = false; }
@@ -159,6 +162,7 @@ public sealed class SettingsPanelUI : MonoBehaviour
     }
     void Update()
     {
+        cloud?.Tick();
         if (TryGetComponent<AppUpdatePanel>(out var updates) && updates.OwnsInput) return;
         if(TutorialOwnsInput) return;
         if (Input.GetKeyDown(KeyCode.Escape)) { Back(); return; }
@@ -192,10 +196,10 @@ public sealed class SettingsPanelUI : MonoBehaviour
         position.y = Mathf.Clamp(position.y + adjustment, 0, Mathf.Max(0, tagList.rect.height - scroll.viewport.rect.height));
         tagList.anchoredPosition = position;
     }
-    GameObject ActivePage() => CurrentView == "Tags" ? tagsPage : CurrentView == "TagEditor" ? tagEditorPage
+    GameObject ActivePage() => CurrentView == "Cloud" ? cloud.Page : CurrentView == "Tags" ? tagsPage : CurrentView == "TagEditor" ? tagEditorPage
         : CurrentView == "Account" ? accountPage : CurrentView == "AI" ? aiPage : CurrentView == "Confirm" ? confirmPage : settingsPage;
     Selectable[] Controls(GameObject page) => page.GetComponentsInChildren<Selectable>()
-        .Where(s => s.IsInteractable() && !backdropButtons.Contains(s as Button)).ToArray();
+        .Where(s => s.IsInteractable() && s != cloud?.Backdrop && !backdropButtons.Contains(s as Button)).ToArray();
     void BindNavigation(GameObject page)
     {
         var controls = Controls(page);
@@ -211,6 +215,7 @@ public sealed class SettingsPanelUI : MonoBehaviour
     }
     void Show(GameObject page, string view, GameObject focus)
     {
+        if(cloud!=null) cloud.Page.SetActive(page==cloud.Page);
         soundCommit.Flush(); musicCommit.Flush();
         foreach (var item in new[] { settingsPage, tagsPage, tagEditorPage, accountPage, confirmPage }) item.SetActive(item == page);
         if (aiPage) aiPage.SetActive(aiPage == page);
@@ -220,6 +225,7 @@ public sealed class SettingsPanelUI : MonoBehaviour
     }
     void Back()
     {
+        if(CurrentView=="Cloud"){ cloud.Back();return; }
         if (CurrentView == "Settings") Close();
         else if (CurrentView == "TagEditor" || CurrentView == "Confirm") OpenTags();
         else BackToSettings();
@@ -379,7 +385,7 @@ public sealed class SettingsPanelUI : MonoBehaviour
         }
         if (clearStatus) settingsStatus.text = AppPlatform.Browser
             ? "This is a session-only experience. Install the Windows application to keep your progress."
-            : AppPlatform.WindowsDesktop ? "" : AppPlatform.DesktopMessage;
+            : AppPlatform.WindowsDesktop ? "" : "Notifications and manual backup files are available on Windows.";
     }
     void OnDataChanged() { if (tagsPage.activeSelf) RefreshTags(); }
     public void OpenTags() { RefreshTags(); Show(tagsPage, "Tags", addTag.gameObject); }
@@ -471,6 +477,12 @@ public sealed class SettingsPanelUI : MonoBehaviour
     {
         nameDirty = false; RefreshAccount(); Show(accountPage, "Account", playerName.gameObject);
     }
+    internal void ShowCloud(GameObject page,GameObject focus) => Show(page,"Cloud",focus);
+    internal void CloudNavigation(GameObject page,GameObject focus)
+    {
+        BindNavigation(page);
+        if(EventSystem.current) EventSystem.current.SetSelectedGameObject(focus);
+    }
     public void OpenAccountFromPage(GameObject opener)
     {
         Open(opener);
@@ -509,6 +521,7 @@ public sealed class SettingsPanelUI : MonoBehaviour
         comparison.text = state.comparison ?? "";
         comparison.gameObject.SetActive(state.conflict);
         googleSignIn.gameObject.SetActive(!state.signedIn);
+        cloud?.UpdateEntry();
         googleSignIn.interactable = state.configured && !state.busy;
         signOut.gameObject.SetActive(state.signedIn); signOut.interactable = true;
         // Turning sharing off is always local, including while signed out or on another account.

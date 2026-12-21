@@ -6,19 +6,13 @@ Cat Quest is a single-student Unity/C# final-year project. Small, focused bug re
 
 ## Before starting
 
-Read [README.md](README.md), [AGENTS.md](AGENTS.md), the affected feature document and the current implementation. Use Unity **6000.3.10f1** and the checked-in package configuration. Inspect Git status and preserve unrelated changes. Do not reset player data, change dependencies or rebuild an authored page as incidental cleanup.
+Use the [project’s Unity version](ProjectSettings/ProjectVersion.txt) and follow the [project instructions](AGENTS.md).
 
 Open an issue describing the concrete problem, proposed scope and observable result before a large change. Questions and reports may be written in English or Chinese. Do not attach personal task records, account tokens or full player saves. Use synthetic reproductions. Report security issues through [SECURITY.md](SECURITY.md).
 
 ## Making a focused change
 
-1. Work on a separate branch and keep each change reviewable.
-2. Inspect callers, serialized bindings and related state transitions before editing.
-3. Keep business rules in existing services and presentation/input in UI components.
-4. Preserve Unity `.meta` files and GUIDs. Move assets together with their `.meta` files.
-5. Preserve manual prefab edits. Modify the requested subtree/properties, not the entire page. Never use a legacy whole-page generator to update existing UI.
-6. Reuse the actual SimpleCasual reference components and shared project feedback components. Do not edit vendor originals.
-7. Inspect the full diff and run `git diff --check`.
+Work on a separate branch. Preserve authored UI and reuse the closest SimpleCasual component. The [repository checks](.github/workflows/repository-checks.yml) run on pushes and pull requests.
 
 Never include `Library`, `Temp`, builds, logs, generated solution files, real saves or credentials in a pull request. Documentation images belong under `docs/images`. Raw verification evidence belongs in ignored output directories. Retain all third-party notices and obtain any necessary permissions before adding new assets.
 

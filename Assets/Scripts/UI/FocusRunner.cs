@@ -44,6 +44,8 @@ public sealed class FocusRunner : MonoBehaviour
             notificationSink = new WindowsFocusNotificationSink();
             notifications = new FocusNotificationCoordinator(controller, () => notificationsEnabled, notificationSink);
             service.Changed += RefreshNotificationSettings;
+            service.SharedFocusChanged += controller.FollowSharedSession;
+            if (service.IsReady && service.CloudEnabled) controller.FollowSharedSession(service.SharedFocus);
             RefreshNotificationSettings();
         }
         Application.runInBackground = true;
@@ -67,7 +69,9 @@ public sealed class FocusRunner : MonoBehaviour
     }
     private void OnApplicationPause(bool paused)
     {
-        if (paused && controller != null) _ = controller.CancelAsync(true);
+        if (service?.CloudEnabled == true) {
+            if (!paused) controller?.FollowSharedSession(service.SharedFocus);
+        } else if (paused && controller != null) _ = controller.CancelAsync(true);
         lastTime = Now;
     }
     private void OnApplicationQuit() { DisposeNotifications(); }
@@ -77,6 +81,7 @@ public sealed class FocusRunner : MonoBehaviour
         if (service != null) service.Changed -= RefreshNotificationSettings;
         if (controller != null)
         {
+            if (service != null) service.SharedFocusChanged -= controller.FollowSharedSession;
             controller.Changed -= RefreshAudio;
             controller.FocusCompleted -= PlayFocusComplete;
             controller.RestCompleted -= PlayRestComplete;

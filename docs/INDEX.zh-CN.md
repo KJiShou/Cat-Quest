@@ -33,8 +33,6 @@
 
 | 文档 | 英文 | 简体中文 |
 | --- | --- | --- |
-| `AGENTS.md` | [English](../AGENTS.md) | [简体中文](../AGENTS.zh-CN.md) |
-| `.impeccable.md` | [English](../.impeccable.md) | [简体中文](../.impeccable.zh-CN.md) |
 | `PROJECT_REVIEW.md` | [English](../PROJECT_REVIEW.md) | [简体中文](../PROJECT_REVIEW.zh-CN.md) |
 | `SOUND_PROMPTS.md` | [English](../SOUND_PROMPTS.md) | [简体中文](../SOUND_PROMPTS.zh-CN.md) |
 | `Tools/DialogueAudio/README.md` | [English](../Tools/DialogueAudio/README.md) | [简体中文](../Tools/DialogueAudio/README.zh-CN.md) |
@@ -56,10 +54,9 @@
 
 1. 同一改动同时更新两种语言，保留相同规则、边界、数字、验证入口和历史限制，中文不是只含摘要的替代品。
 2. 普通文档链接优先指向当前语言，语言切换可以跨语言，图片和代码路径共享。
-3. 项目维护的 Markdown 不使用英文或中文分号，拆句或换行，不破坏可执行命令。
-4. 保留现有英文路径，尤其 AGENTS.md、.impeccable.md、README.md 和 GitHub 默认文件，供工具正常发现。中文 PR 模板可通过顶部链接打开后复制使用，默认自动加载仍为英文模板。
-5. 历史审查和声音设计保留明确历史标签，不把旧报告当本次验证。更改规则需先核对代码，不改变游戏来迁就文档。
-6. 原始截图与测试产物留忽略目录，精选 README 图片放 docs/images，不因翻译重拍或更改 UI。
+3. GitHub 默认使用英文 PR 模板，中文模板可通过语言链接打开。
+4. 历史审查和声音设计保留明确历史标签，不把旧报告当本次验证。更改规则需先核对代码，不改变游戏来迁就文档。
+5. 原始截图与测试产物留忽略目录，精选 README 图片放 docs/images，不因翻译重拍或更改 UI。
 
 ## 保留原文的范围
 

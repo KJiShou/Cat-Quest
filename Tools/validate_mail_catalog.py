@@ -50,15 +50,29 @@ def git(*args, **options):
 
 
 def validate_history(current):
+    if git("rev-parse", "--is-shallow-repository", check=True).stdout.strip() == b"true":
+        raise ValueError("Published mail validation requires full Git history.")
     ref = "origin/main" if git("rev-parse", "--verify", "origin/main").returncode == 0 else "HEAD"
-    history = git("log", "--format=%H", ref, "--", CATALOG, check=True)
+    history = git("log", "--first-parent", "--reverse", "--format=%H", ref, "--", CATALOG, check=True)
+    previous = {}
+    retired = set()
     for commit in history.stdout.decode().splitlines():
         snapshot = git("show", f"{commit}:{CATALOG}")
-        if snapshot.returncode != 0:
-            continue
-        for key, amounts in check_catalog(snapshot.stdout).items():
+        if snapshot.returncode == 0:
+            published = check_catalog(snapshot.stdout)
+        else:
+            # A commit deleting the entire catalogue withdraws every active letter.
+            if git("ls-tree", commit, "--", CATALOG, check=True).stdout:
+                snapshot.check_returncode()
+            published = {}
+        retired.update(previous.keys() - published.keys())
+        previous = published
+        for key, amounts in published.items():
             if key in current and current[key] != amounts:
                 raise ValueError(f"{key}: published attachment amounts cannot change.")
+    reused = retired.intersection(current)
+    if reused:
+        raise ValueError(f"{min(reused)}: withdrawn mail IDs cannot be reused.")
 
 
 def main():

@@ -1,0 +1,65 @@
+# Private cloud saves
+
+[English](CLOUD_SYNC.md) | [简体中文](CLOUD_SYNC.zh-CN.md) · [Google accounts and public rankings](SETUP.md)
+
+Open **Settings → Account → Cloud sync**, sign in with Google and redeem one Developer Code. The entitlement belongs to the Firebase UID. Other devices using that account can turn on their own sync switch. Every device starts with sync off. This version has no RM10 checkout.
+
+## Player experience
+
+When independent saves exist on both sides, pick a primary save. Optionally import unfinished tasks with their subtasks and tags. The primary save's tag wins when names match. Currency, equipment, claims and history come from the primary save. The same review appears after deliberately disabling sync and making independent progress. A routine offline reconnect automatically sends queued edits.
+
+Before switching, the app writes a portable SQLite backup next to the database under `CloudBackups/before-cloud-*.sqlite3`. Treat backups as private. Resolve pending changes and disable sync on that device before restoring a backup through the in-game import flow.
+
+- Shared data includes tasks, recurrence, occurrences, history, daily rewards, focus, currency, inventory, upgrades, chests, battles, tutorial and mail state. Device preferences, account credentials, notification settings and public leaderboard consent stay local.
+- Offline task edits, completions and focus records use a transactional SQLite outbox. The service settles rewards for the actual completion date in the account time zone. Purchases, claims, upgrades and battles require connectivity. Finish active sessions and settle pending changes before turning off sync.
+- Independent fields merge automatically. Resolve competing edits in **Review edits** by choosing a version or merging fields. Deletion plus completion keeps the task deleted and records one result. One online timer is shared. Offline focus intervals are deduplicated in UTC.
+- The initial device zone becomes the account zone. A fixed offset is used for unknown system identifiers. Use **Time zone** to choose an IANA zone such as `America/New_York` for daylight saving changes or an offset such as `UTC+08:00`.
+
+## Test and configure
+
+Use the [account guide](SETUP.md) for Firebase Authentication with Google and for the local [configuration asset](AccountConnectionConfig.asset.example). The file used by the app is `Assets/Resources/AccountConnectionConfig.asset`.
+
+| Platform | Google identity setup | Session storage |
+| --- | --- | --- |
+| Windows / macOS | Desktop OAuth ID and system browser PKCE. Only use the desktop client's own secret if required. | Windows Credential Manager / Keychain |
+| Android | Register package name and all signing certificate SHA-1s. Supply the Web OAuth ID in `googleWebClientId`. The Unity Gradle callback adds [Credential Manager](https://developer.android.com/identity/sign-in/credential-manager-siwg). | Android Keystore protects the refresh token |
+| iOS | Supply `googleIosClientId` for the correct bundle ID and `googleWebClientId`. The Unity Xcode callback configures [Google Sign-In](https://developers.google.com/identity/sign-in/ios/start-integrating), its URL scheme and client IDs. | Keychain |
+
+Use one Google/Firebase project per environment. Keep administrator credentials, Web client secrets and plaintext codes outside the app and repository.
+
+Install dependencies in `Firebase/functions` with `npm ci` using Node.js 22. From `Firebase`, run `firebase emulators:start --only "auth,functions,firestore" --project demo-catquest-sync` with the Firebase CLI and a supported JDK. In a second PowerShell terminal at the repository root, run the checks below. Save and close the Unity editor for the main project before using its batch-mode verifier.
+
+```powershell
+$env:FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080'
+node --test Firebase/functions/test/sync.test.js
+./Tools/Verify-CloudSync.ps1
+./Tools/Verify-CloudPlayer.ps1 -Platform Win64
+./Tools/Verify-CloudPlayer.ps1 -Platform Android -Emulator emulator-5582
+./Tools/Verify-CloudPlayer.ps1 -Platform Android -Emulator emulator-5582 -SkipBuild -WithWindows "$env:TEMP/CatQuest-CloudTest-Win64"
+./Tools/Verify-CloudPlayer.ps1 -Platform OSXUniversal -BuildOnly
+```
+
+Use Unity 6000.3.10f1 with the relevant build modules. Substitute the serial of an ARM64-capable Android emulator. The isolated players contain a blank test scene and synthetic credentials. The paired run uses one emulator account and two distinct native SQLite databases. See [verify-rules.mjs](verify-rules.mjs) for isolated Firestore access checks. A real Google sign-in, signed release, physical device and Apple callback test remain separate release checks.
+
+## Authorized release only
+
+Use a staging project before a live release. Cloud Functions needs [Blaze billing](https://firebase.google.com/docs/functions/get-started). Client and function use `asia-southeast1`. Review and reconcile unrelated Firestore rules on the selected project before deploying. The following commands write to that project. Run in a separate administrator shell with [Application Default Credentials](https://firebase.google.com/docs/admin/setup) and no emulator environment variables.
+
+```powershell
+Set-Location Firebase
+$project = '<approved-project-id>'
+firebase deploy --only "functions:catQuestSync,firestore:rules" --project $project
+Set-Location functions
+node tools/gifts.js $project 1.5.3
+npm run codes -- $project 10 "$env:USERPROFILE/catquest-private-001.codes"
+```
+
+Use actual approved versions in place of the example when registering mail gifts. Issue 1–400 codes per batch to a new private file outside the repository. Each row is a single-use 128-bit random code. Only its digest is used as the cloud key. A [transaction](https://firebase.google.com/docs/firestore/manage-data/transactions) claims the code and grants access. Retrying on an unlocked account consumes no additional code.
+
+## Operational notes
+
+Only the HTTPS function with a verified Google identity accesses `syncPlayers`, `syncCodes` and `syncGifts` on behalf of a client. The app does not choose the UID used for Firestore paths. Bulk save uploads are staged and activated only at the reviewed revision. Interrupted task imports can be resumed by reviewing again. Operation receipts deduplicate retries. Keep history, inactive saves and incomplete stages in mind when setting retention policy. There is no automatic cleanup job.
+
+Idle foreground clients check roughly every 15 seconds, active timers every 4 seconds and running background clients at intervals of at least 30 seconds. A suspended app catches up after resume. Each unchanged poll uses one function invocation and one account document read. Plan for about 240 idle or 900 timer checks per device-hour, plus edits, downloads and retries. Configure [budget alerts and monitoring](https://firebase.google.com/docs/projects/billing/avoid-surprise-bills). Alerts do not enforce a hard spending cap.
+
+Server-side accounting protects shared balances from duplicate operations. Existing local saves chosen by players and offline event times still require trust. Account sync cannot establish that offline gameplay actually happened.

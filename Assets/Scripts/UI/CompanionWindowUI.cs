@@ -37,7 +37,7 @@ public sealed class CompanionWindowUI : MonoBehaviour, ICanvasRaycastFilter
     float reveal;
     int lastWidth,lastHeight;
     bool configured,closing,keyboardNavigation,visible;
-    double lastOwnerContact, nextParentCheck;
+    double lastOwnerContact, nextParentCheck, previousUpdate;
     System.Diagnostics.Process parentProcess;
     Selectable[] keyboardControls;
     PointerEventData pointerExit;
@@ -89,7 +89,7 @@ public sealed class CompanionWindowUI : MonoBehaviour, ICanvasRaycastFilter
             try { parentProcess=System.Diagnostics.Process.GetProcessById(parentId); }
             catch(ArgumentException) { QuitDisplay(); return; }
         }
-        lastOwnerContact=Now;
+        previousUpdate=lastOwnerContact=Now;
         visible=!CompanionProtocol.HasArgument("--companion-hidden");
         start.onClick.AddListener(()=>Send("start"));end.onClick.AddListener(EndFocus);rest.onClick.AddListener(()=>Send("rest"));retry.onClick.AddListener(()=>Send("retry"));
         close.onClick.AddListener(CloseDisplay);
@@ -103,9 +103,14 @@ public sealed class CompanionWindowUI : MonoBehaviour, ICanvasRaycastFilter
     void Update()
     {
         if(closing)return;
-        if(parentProcess!=null && Now>=nextParentCheck)
+        double now = Now;
+        // A suspended player cannot receive a heartbeat until both processes resume.
+        if (now - previousUpdate >= 3)
+            lastContact = lastOwnerContact = now;
+        previousUpdate = now;
+        if(parentProcess!=null && now>=nextParentCheck)
         {
-            nextParentCheck=Now+1;
+            nextParentCheck=now+1;
             if(parentProcess.HasExited) { QuitDisplay(); return; }
         }
         if(!configured) configured=CompanionNativeWindow.Configure(visible);

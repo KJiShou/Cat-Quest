@@ -108,7 +108,8 @@ public sealed partial class SqlitePlayerService
 
     public Task<OperationResult<FocusSession>> FinishFocusAsync(string sessionId, double elapsedSeconds, bool endedEarly)
     {
-        string today = TaskService.DateKey(clock.LocalNow), completed = clock.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+        var stopped = clock.UtcNow;
+        string today = TaskService.DateKey(clock.LocalNow), completed = stopped.ToString("o", CultureInfo.InvariantCulture);
         return ExecuteCommandAsync(tx => {
             var session = tx.Read<FocusSession>(PlayerRecordKind.FocusSessions, sessionId);
             if (session != null && (session.status == FocusSessionStatus.Completed || session.status == FocusSessionStatus.EndedEarly)) return session;
@@ -116,6 +117,14 @@ public sealed partial class SqlitePlayerService
             if (double.IsNaN(elapsedSeconds) || double.IsInfinity(elapsedSeconds) || elapsedSeconds < 0 ||
                 (session.mode != FocusTimerMode.Stopwatch && !endedEarly && elapsedSeconds < session.focusDurationSeconds))
                 throw new PlayerCommandException("The Focus duration is invalid.");
+            if (CloudEnabled && !endedEarly && session.mode != FocusTimerMode.Stopwatch &&
+                DateTimeOffset.TryParse(session.startedUtc,CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal,out var start)) {
+                var due = start.UtcDateTime.AddSeconds(session.focusDurationSeconds);
+                if (due < stopped) {
+                    completed = due.ToString("o",CultureInfo.InvariantCulture);
+                    today = TaskService.DateKey(((CloudClock)clock).LocalAt(due));
+                }
+            }
             double duration = session.mode == FocusTimerMode.Stopwatch ? elapsedSeconds : Math.Min(elapsedSeconds, session.focusDurationSeconds);
             session.elapsedSeconds = duration;
             duration = Math.Min(duration, TaskService.FocusSessionMinuteCap * 60d);
@@ -123,13 +132,15 @@ public sealed partial class SqlitePlayerService
             var day = SqlRewardDay(tx, today);
             int eligible = Math.Max(0, Math.Min(minutes, TaskService.FocusMinuteCap - day.focusMinutes));
             int tickets = Math.Max(0, Math.Min(minutes / 25, TaskService.FocusTicketCap - day.focusTickets));
-            var reward = TaskService.FocusRewardsForSeconds(duration, day.focusMinutes, day.focusTickets, level);
+            var reward = CloudEnabled ? default : TaskService.FocusRewardsForSeconds(duration, day.focusMinutes, day.focusTickets, level);
+            if (CloudEnabled) { eligible = 0; tickets = 0; }
             var profile = tx.Read<PlayerData>(PlayerRecordKind.Profile, "profile"); SqlAddRewards(profile, reward);
             day.focusMinutes = checked(day.focusMinutes + eligible); day.focusTickets = checked(day.focusTickets + tickets);
             session.status = endedEarly && session.mode != FocusTimerMode.Stopwatch ? FocusSessionStatus.EndedEarly : FocusSessionStatus.Completed;
             session.completedUtc = completed; session.rewardDay = today; session.eligibleMinutes = minutes; session.rewardedMinutes = eligible;
             session.eligibleSeconds = duration; session.rawTickets = minutes / 25; session.experience = reward.experience; session.fishCoins = reward.fishCoins; session.tickets = tickets;
-            tx.Put(PlayerRecordKind.Profile, profile); tx.Put(PlayerRecordKind.RewardDays, day); tx.Put(PlayerRecordKind.FocusSessions, session);
+            if (!CloudEnabled) { tx.Put(PlayerRecordKind.Profile, profile); tx.Put(PlayerRecordKind.RewardDays, day); }
+            tx.Put(PlayerRecordKind.FocusSessions, session);
             return session;
         });
     }
@@ -164,7 +175,7 @@ public sealed partial class SqlitePlayerService
                 profile.tagsInitialized = true;
             }
             if (restoreName || seedTags) tx.Put(PlayerRecordKind.Profile, profile);
-            while (true) {
+            while (!CloudEnabled) {
                 var running = tx.Query<FocusSession>(new PlayerRecordQuery { Kind = PlayerRecordKind.FocusSessions, State = (int)FocusSessionStatus.Running });
                 if (running.Count == 0) break;
                 foreach (var session in running) { session.status = FocusSessionStatus.Invalid; tx.Put(PlayerRecordKind.FocusSessions, session); }

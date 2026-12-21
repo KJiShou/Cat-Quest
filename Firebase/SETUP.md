@@ -2,7 +2,7 @@
 
 [English](SETUP.md) | [简体中文](SETUP.zh-CN.md)
 
-This guide includes configuration, data boundaries, isolated verification and troubleshooting.
+This guide covers Windows login and public leaderboard sharing. See [private cloud saves](CLOUD_SYNC.md) for one-time codes, cross-device saves and Google sign-in on Android, iOS and macOS. The two switches are independent and default to off.
 
 The Windows app uses the system browser, Google OAuth authorization code with S256 PKCE, Firebase Authentication REST and Firestore REST. No Firebase Unity SDK or additional Unity package is required. Firebase's Unity desktop SDK is intended for development workflows, so it is not used here.
 
@@ -22,11 +22,11 @@ This repository does not contain a Firebase project, cloud credentials or an alr
 
 The API key and OAuth client ID identify the project. They are not administrative credentials. Apply supported API restrictions in Google Cloud and test the Unity REST flow after restrictions change. Do not log tokens or OAuth callback URLs. Firebase refresh tokens are stored only in Windows Credential Manager, keyed by project and local save location. Access tokens remain in memory.
 
-## Behavior and privacy
+## Public leaderboard behavior and privacy
 
-- The entire upload is `playerId`, `playerName`, `bossStage`, `totalTasksCompleted`, `totalFocusMinutes`, `power`, `catLevel`, a server `updatedAt`, plus `weaponId`, `weaponLevel`, `bodyId`, `bodyLevel`, `headId`, and `headLevel`. No `PlayerData` serialization is sent. Task titles/descriptions/schedules/tags, goals, AI content and detailed history remain local.
-- Login does not upload. First sharing opt-in binds this local save to that Firebase UID. Sign-out preserves the binding and progress. Another account cannot publish that save. This phase has no save transfer or per-account local profiles.
-- All gameplay remains local and authoritative. The cloud is a replaceable ranking snapshot, not backup or cloud-save recovery. Rules validate ownership and shape, not the truth of offline progress. This is not a cheat-resistant competitive backend.
+- The leaderboard receives `playerId`, `playerName`, `bossStage`, `totalTasksCompleted`, `totalFocusMinutes`, `power`, `catLevel`, a server `updatedAt`, plus `weaponId`, `weaponLevel`, `bodyId`, `bodyLevel`, `headId`, and `headLevel`. Tasks, goals, AI content and detailed history stay private.
+- Login alone does not publish statistics. First sharing opt-in binds this local save to that Firebase UID. Sign-out preserves the binding and progress. Another account cannot publish that save.
+- The leaderboard stores a replaceable ranking snapshot. Rules validate ownership and shape. They cannot verify offline gameplay. Private saves use a separate authenticated service.
 - Normal progression reports the highest unlocked Boss using existing victory/level gates. A Boss 3 win reports `3 + current masterStage`. Power uses the existing final equipped stats.
 - Task totals count distinct non-revoked completion occurrences, including capped rewards. Focus totals floor the sum of eligible seconds across distinct valid Completed/EndedEarly sessions, falling back to legacy eligible minutes when seconds are absent. Reward caps do not reduce this metric.
 - Each account has one snapshot. Updates use Firestore document `updateTime` preconditions. Another device's publication pauses sharing and offers an explicit comparison/replacement. Totals are never automatically summed or merged. Switching equipment or undoing completion can legitimately lower a metric.

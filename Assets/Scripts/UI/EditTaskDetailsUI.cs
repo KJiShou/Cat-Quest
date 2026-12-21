@@ -245,7 +245,17 @@ public class EditTaskDetailsUI : MonoBehaviour
         Vector2 position = label.rectTransform.anchoredPosition;
         if (viewport.rect.height >= textHeight && position.y != 0)
         {
-            label.rectTransform.anchoredPosition = new Vector2(position.x, 0);
+            position.y = 0;
+            label.rectTransform.anchoredPosition = position;
+
+            // TMP creates the caret as a sibling of the text. Reset its scroll offset too.
+            var caret = label.rectTransform.parent.GetComponentInChildren<TMP_SelectionCaret>();
+            if (caret)
+            {
+                var caretPosition = caret.rectTransform.anchoredPosition;
+                caretPosition.y = position.y;
+                caret.rectTransform.anchoredPosition = caretPosition;
+            }
             description.ForceLabelUpdate();
         }
     }

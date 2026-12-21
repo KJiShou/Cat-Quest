@@ -13,9 +13,7 @@ Shared prefab: `Assets/Prefabs/Focus/FocusTrainingBattle.prefab`. The Focus scen
 
 `Assets/Animations/Focus/` contains `FocusTrainingLoop.anim`, `FocusIdle.anim`, `FocusTraining.controller` and `AcornFrames/`. Acorn frames are 512×512 with transparency, consistent custom pivot/pixels-per-unit and baked facing toward Ninja. Do not add a child Ninja Animator or Animation Events.
 
-## Focus connection
-
-`FocusTrainingBattle` only writes injected main/Companion state to Animator bool `IsTraining`. Transitions have no Exit Time and zero Duration. Focus trains, while Rest, cancel, finish and disconnect idle. It does not calculate hit timing/counts, manually sample animation, launch actors or restore their positions. `previewWithoutFocusSession` supports direct Play previews in the standalone Focus scene.
+[FocusTrainingBattle](Assets/Scripts/FocusTrainingBattle.cs) drives the training state and weapon effects.
 
 ## Rebaking
 

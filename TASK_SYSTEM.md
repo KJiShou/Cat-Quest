@@ -64,24 +64,7 @@ Escape, clicking outside, leaving the page, losing application focus or a task-d
 
 `Temp/verify-task-context-menu.request` runs targeted Play checks using the Task Tabs runner's isolated save and Editor restoration. Results/captures are in `Library/TaskContextMenuVerification/`; it does not author or repair assets.
 
-## Ownership and persistence
-
-`GameDataManager` owns the shared store and `TaskService`, retaining SetUsername/GetUsername/HasUsername/SaveData APIs. `TaskSystemUI` binds the list, details, tabs, HUD, search and dialogs. `EditTaskDetailsUI` owns only its draft.
-
-- `QuestTask` defines tasks. Tasks, subtasks and tags have stable GUIDs.
-- `TaskOccurrence` records subtask progress, completion and reward settlement. Its day is `once` for Todo or local `yyyy-MM-dd` for daily tasks.
-- `TaskCompletion` snapshots title, description, tags, subtasks, difficulty and actual rewards. `revoked` tracks undo, defaulting to false for older saves. Recompletion updates the completion snapshot but retains original paid amounts.
-- `TaskService` handles Upsert, Delete, SetSubtask, Complete, UndoCompletion, CanUndoCompletion, IsOverdue, SaveTag, DeleteTag, Query and RefreshDate. Undo validates the history ID, surviving task and eligible date. Mutations copy, validate and save before Changed is emitted. Failed writes do not replace committed memory.
-
-Save: `Application.persistentDataPath/catquest-data.json`. Current Windows default: `%USERPROFILE%\AppData\LocalLow\DefaultCompany\Cat Quest\catquest-data.json`.
-
-Writes use `.tmp`, atomic replacement and a rolling `.bak`. An unreadable main file falls back to a valid backup with a notice. Recovery preserves the corrupt original as `.corrupt.<GUID>` rather than overwriting a good backup with corrupt content. Username, tasks and progression share the local save. Schema 5 preserves earlier username-only, task and Focus schemas. Online publication is not cloud-save restoration.
-
-Browsing uses detached task projections: ordinary tabs copy only current/one-time occurrences and omit receipt payloads; History retains the full receipt list. Counts match the complete, unfiltered collections. Header refreshes read scalar identity/EXP values without copying history. History sorting preserves current-culture ordering and stable ties.
-
-Saves remain compact UTF-8 JSON in schema 5. The in-memory validation cache retains the last validated primary/backup file bytes, reusing the UTF-8 output instead of recompressing it on every save. This trades approximately two file sizes of retained byte arrays for lower save latency; the files themselves are unchanged. Every save compares file contents byte for byte, including same-length/same-timestamp external changes, before reusing validation. Atomic replacement, recovery, newer-version blocking and failure/retry semantics are unchanged.
-
-For desktop saves at or above 128 KiB, cached primary/backup byte comparisons can run in parallel. Comparison work is joined before proceeding; JSON/Unity work remains on the caller thread. The same UTF-8 bytes are written to the temporary file and become the primary validation cache only after atomic replacement succeeds. Small saves and browser storage retain the sequential path. TrySave still returns only after atomic file replacement succeeds, before state/reward notifications are published; this is not a deferred save queue. If replacement raises an I/O error, only that prepared replacement can retry up to two more times (2/4 ms delays), after confirming both original files still match cached bytes. Changed files or persistent failures abort; domain mutations and rewards are never rerun.
+For Windows task storage, migration and backup, see the [storage guide](SQLITE_STORAGE.md) and [task command verification](Assets/Editor/SqliteTaskCommandVerification.cs).
 
 ## Rewards and daily goals
 
@@ -101,13 +84,7 @@ The existing two Daily Mission Rewards cards use Mission visuals and Claim/In Pr
 
 Each stage is claimable once daily. Bonuses scale/floor at claim level and do not consume base allowances. Todo and daily occurrences count, subtasks do not. Undo lowers unclaimed progress but keeps paid bonuses. Recompletion cannot pay twice. Local midnight resets goals without carrying unclaimed bonuses forward. End Early seconds count toward Focus goals, with displayed progress floored to minutes and legacy-minute fallback. Boss Tickets are paid when the mission is claimed and stay fixed across levels. A first-task Ticket paid automatically by an older build counts toward that day's first mission.
 
-## Focus settlement
-
-Pomodoro uses 1–60 minute Focus/Rest selectors, default 25/5. Stopwatch counts up beyond three hours. Countdown accepts 1–180 minutes. Only Pomodoro enters Rest after successful settlement. The current Pomodoro UI offers confirmed Cancel, while Stopwatch and Countdown offer confirmed End Focus to settle earned time. The underlying and historical End Early rules remain supported.
-
-Currency bases are 0.5 EXP per complete minute and 1 Fish per complete 5 minutes, multiplied using the session-start level before flooring. Only the first 240 minutes per session and 480 minutes per day earn currency across all modes. Tickets use complete 25-minute intervals with a separate 10-per-day Focus cap. Short sessions are not joined for ticket/fish intervals. A valid 25-minute session can still meet the daily goal after currency limits are exhausted.
-
-The persistent main controller keeps time through page/application changes. Sleep, suspension or an unverifiable update gap over 10 seconds invalidates active Focus. Restart does not reward unfinished sessions. Cancel/invalid/interrupted sessions grant nothing and do not start Rest. Save failure freezes settlement for Retry Save without duplicate rewards. Rest grants nothing and can end early. Sessions crossing midnight belong to the settlement day. See [Focus and Companion](FOCUS_COMPANION.md).
+For timer modes, settlement and retries, see the [Focus guide](FOCUS_COMPANION.md) and [executable checks](Assets/Editor/FocusImplementationVerification.cs).
 
 ## Compatibility and level-up gifts
 
@@ -144,7 +121,7 @@ Keep saved Canvas components editable and do not regenerate whole pages. Missing
 
 ## Calendar button presentation
 
-Today uses a blue date marker independently of the selected-date background. List / Calendar uses navy with white text for the selected view and a light background with deep ink for the other view. Today and Add Task use blue primary buttons, Filter uses sky blue, No Date uses aqua and Clear uses blue-gray. Compact sliced buttons use multiplier 2 with reduced shadows; see [design context](.impeccable.md#compact-button-appearance).
+Today uses a blue date marker independently of the selected-date background. List / Calendar uses navy with white text for the selected view and a light background with deep ink for the other view. Today and Add Task use blue primary buttons, Filter uses sky blue, No Date uses aqua and Clear uses blue-gray. Compact sliced buttons use multiplier 2 with reduced shadows.
 
 The grid labels future recurrence counts as `Daily · N`; opening one explains its preview status. Preview means a future Daily projection, not a saved occurrence or an opportunity to complete early.
 

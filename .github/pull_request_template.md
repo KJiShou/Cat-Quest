@@ -20,7 +20,5 @@
 
 <!-- Include native Windows, persistence/migration or online-service gaps when relevant. -->
 
-- [ ] I read CONTRIBUTING.md and the applicable AGENTS.md rules.
 - [ ] I preserved unrelated work, Unity GUIDs and authored UI. I did not regenerate existing pages.
-- [ ] I reviewed the full diff and ran `git diff --check`.
 - [ ] I included no real saves, credentials, caches, builds or verification logs.

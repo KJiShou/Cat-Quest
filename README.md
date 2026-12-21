@@ -333,7 +333,7 @@ The open Editor consumes the request. Check the result's modification time and c
 | [Leaderboard](LEADERBOARD.md) / [Firebase setup](Firebase/SETUP.md) | Optional online ranking and deployment |
 | [Settings](SETTINGS.md) / [Sound](SOUND.md) | Preferences, tags, notifications and audio |
 | [Tutorial](TUTORIAL_SYSTEM.md) / [Cursor](CURSOR_SYSTEM.md) | Onboarding, feature gates and cursor configuration |
-| [Contributor instructions](AGENTS.md) | Asset safety, behavior contracts and required checks |
+| [Contributor instructions](AGENTS.md) | Authored UI and player-data migration |
 | [Complete documentation index](docs/INDEX.md) | English/Chinese pairs, historical records and maintenance conventions |
 
 Historical verification records retain their original dates and do not establish a current pass. Current implementation and approved project rules define behavior, including earned End Early rewards and Chat replacing earlier automatic difficulty advice.

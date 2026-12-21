@@ -17,11 +17,11 @@ PNG 以 Cursor 导入，启用 Read/Write，禁用 mipmaps 和压缩，先用 Ma
 
 当前使用 Kenney Cursor Pack 1.1 的 `PNG/Outline/Default/pointer_toon_a.png`，原样复制到 `Assets/Resources/Cursors/KenneyToonArrow.png`。它是 32×32 黑边白色卡通箭头，可读、无压缩和 mipmaps，热点 `(3, 3)`。Pressed 空，因此点击不跳动。
 
-悬停手为同包 `PNG/Outline/Default/hand_point.png`，复制到 `Assets/Resources/Cursors/KenneyHandPoint.png`，指尖热点 `(9, 3)`，导入参数相同。AppCursor 复用射线列表，每帧查看 EventSystem 顶层命中及点击处理层级，不给按钮加监听或组件，不干扰 JuicyButton。仅键盘选择不改鼠标形状，滑条、开关、输入框仍箭头，除非真实处理者是 Button。
+悬停手为同包 `PNG/Outline/Default/hand_point.png`，复制到 `Assets/Resources/Cursors/KenneyHandPoint.png`，指尖热点 `(9, 3)`，导入参数相同。
 
 来源为 [Kenney Cursor Pack](https://opengameart.org/content/cursor-pack-1)，CC0。原许可在 `Assets/Resources/Cursors/Kenney-License.txt`。这是用户选择的替代图，旧 SimpleCasualHand.png 及原包不改。之前参考为 `Prefabs/Prefabs_Component_UI_Etc/Tutorial_Focus_Icon_Hand.prefab`，换光标未改页面布局字体或按钮反馈。
 
-应用失焦、指针出客户区、锁光标、组件禁用和退出恢复系统光标，不改 visibility/locking、时间比例、选择或指针事件。
+[AppCursor](Assets/Scripts/UI/AppCursor.cs) 处理悬停检测并恢复系统光标。
 
 ## 手动视觉检查
 

@@ -16,3 +16,5 @@ MonoBehaviour:
   firebaseApiKey:
   googleDesktopClientId:
   googleDesktopClientSecret:
+  googleWebClientId:
+  googleIosClientId:

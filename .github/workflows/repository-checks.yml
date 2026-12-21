@@ -1,0 +1,35 @@
+name: Repository checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Reject tracked build outputs, caches and local configuration
+        run: |
+          ignored=$(git ls-files --cached --ignored --exclude-from=.gitignore)
+          if [[ -n "$ignored" ]]; then
+            echo "$ignored"
+            exit 1
+          fi
+      - name: Check changed files and Unity asset identity
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            BASE=$(git merge-base origin/main HEAD || git rev-list --max-parents=0 HEAD | head -1)
+          fi
+          git diff --check "$BASE" HEAD
+          python Tools/validate_unity_meta.py "$BASE" HEAD
+          python Tools/validate_doc_punctuation.py "$BASE" HEAD
+      - run: python -m unittest discover -s Tools/tests
+      - run: python Tools/validate_mail_catalog.py
+      - name: Check dialogue catalogue and recorded audio
+        run: |
+          git lfs pull --include="Assets/Resources/DialogueAudio/*.wav" --exclude=""
+          python -m pip install PyYAML==6.0.3
+          python Tools/DialogueAudio/generate.py --check
