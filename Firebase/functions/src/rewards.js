@@ -73,6 +73,21 @@ export async function changeZone(ctx,zone) {
   ctx.meta.zones.push(entry);
 }
 
+// Editing the repeat rule can move today's checkbox between two keys. Keep
+// the original history ID and date, and carry only its state to the new key.
+export async function carryCompletion(ctx,task,day) {
+  const from=occurrence(task.id,task.daily?'once':day);
+  const toDay=task.daily?day:'once';
+  const to=occurrence(task.id,toDay);
+  const history=await ctx.get('Receipts',from);
+  if(!history || await ctx.get('Receipts',to)) return;
+  const paid=await ctx.get('History',history.id);
+  if(!paid || paid.completedLocalDay!==day) return;
+  const prior=await ctx.get('Occurrences',from);
+  ctx.put('Occurrences',to,{taskId:task.id,day:toDay,completed:!paid.revoked,rewardGranted:true,
+    completedSubtaskIds:prior?.completedSubtaskIds??[]});
+}
+
 export async function complete(ctx, h, undo, base) {
   const day = completionDay(ctx,h);
   const task = await ctx.get('Tasks',h.taskId,true);
@@ -89,6 +104,21 @@ export async function complete(ctx, h, undo, base) {
   const receipt = await ctx.get('Receipts',oid);
   const o = await ctx.get('Occurrences',oid) ?? { taskId:h.taskId, day:h.day };
   const existing = receipt && await ctx.get('History',receipt.id);
+  const converted=task.daily!==h.snapshot.daily;
+  if(!existing && (converted || o.rewardGranted)) {
+    const otherDay=h.day==='once'?day:'once';
+    const otherReceipt=await ctx.get('Receipts',occurrence(h.taskId,otherDay));
+    const other=otherReceipt && await ctx.get('History',otherReceipt.id);
+    if(other?.completedLocalDay===day) {
+      // Two offline predictions may have distinct IDs *and* distinct keys.
+      // Remove the unconfirmed prediction on every device, including its author.
+      if(h.id!==other.id && !await ctx.get('History',h.id)) ctx.put('History',h.id,null);
+      ctx.put('History',other.id,other);
+      ctx.put('Occurrences',oid,{...o,completed:!other.revoked,rewardGranted:true,
+        completedSubtaskIds:other.snapshot.subtasks.map(s=>s.id)});
+      return;
+    }
+  }
   // Undo doesn't refund the daily allowance. Re-completing reuses the receipt.
   if (existing) {
     // A late duplicate from a different device is not an explicit redo.
@@ -115,6 +145,7 @@ export async function complete(ctx, h, undo, base) {
     // correction can leave a prediction under a different occurrence key.
     if(shifted && h.id!==existing.id && !await ctx.get('History',h.id)) ctx.put('History',h.id,null);
     ctx.put('Occurrences',oid,o);
+    if(converted) await carryCompletion(ctx,task,day);
     return;
   }
   requireThat(!undo && !await ctx.get('History',h.id), 'Completion is no longer current.', 409);
@@ -141,6 +172,7 @@ export async function complete(ctx, h, undo, base) {
   ctx.put('History',h.id,h);
   ctx.put('Occurrences',oid,o);
   ctx.put('Profile','profile',p);
+  if(converted) await carryCompletion(ctx,task,day);
 }
 
 export function insertInterval(intervals,start,end) {

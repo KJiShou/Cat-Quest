@@ -166,6 +166,12 @@ public sealed class CloudPanelView
             SetRect(Tertiary.transform,0,-327,300,82);
         }
     }
+    public void ReplacementWarning(int pending,string titles)
+    {
+        Begin("Confirm sync","Use the new cloud save?",
+            "This replaces local progress. Pending rewards from the old save will not carry over.",
+            titles,"A private backup on this device will keep "+pending+(pending==1?" pending change.":" pending changes."));
+    }
     public void Locked(string account,Action redeem)
     {
         Begin("Cloud sync","Unlock cloud sync",account + "\nUse one developer code for all your devices.",

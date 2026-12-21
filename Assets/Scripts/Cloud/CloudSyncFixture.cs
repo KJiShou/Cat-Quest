@@ -213,6 +213,49 @@ public static partial class CloudSyncFixture
                 "paginated snapshot");
             Check(Math.Abs(b.Settings.soundVolume-.27f)<.001f && !b.AccountSettings.uploadEnabled,
                 "local device preferences and ranking consent remain independent");
+            // Another device publishes a new primary while this one is offline.
+            // A stale journal must not be replayed into the replacement save.
+            await a.PauseCloudAsync();
+            Success(await a.UpsertAsync(new QuestTask{title="New primary"},Array.Empty<string>()));
+            string unsent=Success(await b.UpsertAsync(new QuestTask{title="Unsent phone task"},Array.Empty<string>()));
+            Success(await b.CompleteAsync(mobileId,true));
+            int pending=b.CloudPending;
+            int earned=a.Experience;
+            await a.EnableCloudAsync(await a.CompareCloudAsync(),true,false);
+            Check(!await b.SyncCloudAsync() && b.CloudSaveChanged && b.CloudPending==pending,"old outbox stays local");
+            var switched=await b.CompareCloudAsync();
+            Check(switched.UnsettledChanges==pending && pending>=2 && !switched.CanUseLocal,
+                "replacement review warns about queued operations");
+            bool refused=false;
+            try { await b.EnableCloudAsync(switched,true,false); } catch(CloudFailure) { refused=true; }
+            Check(refused && b.CloudPending==pending,"unsettled progress cannot overwrite a new primary");
+            await b.EnableCloudAsync(switched,false,true);
+            await Sync(a);
+            Check(b.CloudPending==0 && !b.CloudSaveChanged && a.Experience==earned && b.Experience==earned &&
+                Success(await a.GetTaskAsync(unsent))!=null && b.TaskSnapshot.tasks.Any(t=>t.title=="New primary"),
+                "only unfinished tasks import across a replaced save");
+            var backup=Directory.GetFiles(Path.Combine(dir,"CloudBackups"),"unsynced-*.sqlite3").Single();
+            File.Copy(backup,Path.Combine(dir,"recovery-copy.sqlite3"));
+            var recovered=await Open("recovery-copy");
+            try {
+                Check(recovered.CloudPending==pending && Success(await recovered.GetTaskAsync(unsent))!=null,
+                    "recovery copy retains the local save and its pending operations");
+            } finally { await recovered.CloseAsync(); }
+            var single=Success(await a.GetTaskAsync(unsent));
+            var oldCount=Success(await a.QueryHistoryPageAsync()).TotalCount;
+            var date=TaskService.DateKey(a.LocalNow);
+            single.daily=true; single.scheduled=true; single.date=date;
+            Success(await a.UpsertAsync(single,Array.Empty<string>()));
+            Success(await a.CompleteAsync(unsent,true));
+            Success(await b.CompleteAsync(unsent,true));
+            await Sync(a); await Sync(b); await Sync(a);
+            foreach(var device in new[]{a,b}) {
+                var rows=Success(await device.QueryHistoryPageAsync());
+                Check(rows.TotalCount==oldCount+1 && device.TaskSnapshot.occurrences.Any(o=>
+                    o.taskId==unsent && o.day==date && o.completed && o.rewardGranted),
+                    "a schedule conversion and two completions keep one receipt");
+            }
+            Check(a.Experience==b.Experience && a.FishCoins==b.FishCoins,"conversion balances agree");
             Debug.Log("CLOUD_WIRE requests="+wire.Requests+" uploadBytes="+wire.BytesSent+" downloadBytes="+wire.BytesReceived);
         } finally { await a.CloseAsync(); await b.CloseAsync(); }
     }

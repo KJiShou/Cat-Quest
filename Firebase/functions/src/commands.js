@@ -1,6 +1,6 @@
 import { isDeepStrictEqual as same } from 'node:util';
-import { requireThat, checkRecord, parse, merge, key, zoneOffset, members, occurrence, SyncError } from './merge.js';
-import { changeZone, complete, focus } from './rewards.js';
+import { requireThat, checkRecord, parse, merge, key, zoneOffset, members, occurrence, validDay, dayOf, SyncError } from './merge.js';
+import { changeZone, complete, carryCompletion, focus } from './rewards.js';
 import { economy, onlineCommands } from './economy.js';
 import { fits } from './combat.js';
 
@@ -36,6 +36,13 @@ async function mergeProfile(ctx,op,profile,field,base,mine,conflictId) {
       original:part(base),mine:part(mine),remote:part(current)});
   } else if(conflictId) ctx.put('Conflicts',conflictId,null);
   profile[field]=merged.value;
+}
+
+async function saveEdit(ctx,op,kind,id,remote,value) {
+  if(value) checkRecord(kind,id,value);
+  if(kind==='Tasks' && value && remote && value.daily!==remote.daily)
+    await carryCompletion(ctx,value,validDay(op.day)?op.day:dayOf(ctx.meta.zone,ctx.now));
+  ctx.put(kind,id,value);
 }
 
 async function editable(ctx,op,{kind,id,base,value}) {
@@ -79,8 +86,7 @@ async function editable(ctx,op,{kind,id,base,value}) {
     ctx.put('Conflicts',cid,{id:cid,kind,target:id,fields:result.conflicts,
       original:JSON.stringify(base),mine:mine?JSON.stringify(mine):'',remote:result.value?JSON.stringify(result.value):''});
   }
-  if(result.value) checkRecord(kind,id,result.value);
-  ctx.put(kind,id,result.value);
+  await saveEdit(ctx,op,kind,id,remote,result.value);
 }
 
 async function resolve(ctx,op) {
@@ -106,11 +112,11 @@ async function resolve(ctx,op) {
       const alternative=merge(base,current,value).value;
       ctx.put('Conflicts',c.id,{...c,fields:next.conflicts,original:c.remote,
         remote:next.value?JSON.stringify(next.value):'',mine:alternative?JSON.stringify(alternative):''});
-      ctx.put(c.kind,c.target,next.value);
+      await saveEdit(ctx,op,c.kind,c.target,current,next.value);
       return;
     }
-    ctx.put(c.kind,c.target,next.value);
-  } else ctx.put(c.kind,c.target,value);
+    await saveEdit(ctx,op,c.kind,c.target,current,next.value);
+  } else await saveEdit(ctx,op,c.kind,c.target,current,value);
   ctx.put('Conflicts',c.id,null);
 }
 

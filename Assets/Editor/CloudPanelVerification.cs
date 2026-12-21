@@ -96,17 +96,22 @@ public static class CloudPanelVerification
             panel.accountPage.SetActive(false);
             view.Page.SetActive(true);
             view.Fit();
+            // The runtime SettingsToggleVisual.Update loop does not run in edit mode.
+            void PreviewSwitch(string label,bool on)
+            {
+                view.SetSwitch(label,on,null);
+                var toggle=view.Switch.GetComponent<SettingsToggleVisual>();
+                if(!toggle) throw new InvalidOperationException("Missing settings toggle art.");
+                toggle.handle.anchoredPosition=new Vector2(on?toggle.travel:-toggle.travel,0);
+                toggle.track.sprite=on?toggle.onSprite:toggle.offSprite;
+                toggle.track.color=on?toggle.onColor:toggle.offColor;
+                toggle.handle.GetComponent<Image>().color=on?toggle.handleOnColor:toggle.handleOffColor;
+            }
             view.Locked("Player One",null);
             Save("unlock");
             view.Begin("Cloud sync","Sync is on","Player One\nYour private save is shared only with devices you enable.",
                 "Daily reset time zone   Asia/Kuala_Lumpur","2 changes need your review.");
-            view.SetSwitch("Sync on this device",true,null);
-            var toggle=view.Switch.GetComponent<SettingsToggleVisual>();
-            if (toggle) {
-                toggle.handle.anchoredPosition=new Vector2(toggle.travel,0);
-                toggle.track.sprite=toggle.onSprite; toggle.track.color=toggle.onColor;
-                toggle.handle.GetComponent<Image>().color=toggle.handleOnColor;
-            }
+            PreviewSwitch("Sync on this device",true);
             view.Buttons("Sync now",null,"Time zone",null,"Review edits",null);
             Save("home");
             view.Begin("Choose a save","Which progress should continue?","Choose one main save for all synced devices.",
@@ -115,6 +120,12 @@ public static class CloudPanelVerification
             view.Right.text="Cloud\nLevel 8    •    900 Fish Coins\n33 tasks    •    101 in history";
             view.Buttons("Use cloud",null,"Use this device",null,"Cancel",null);
             Save("compare");
+            view.ReplacementWarning(12,"Review notes   •   Plan the weekend");
+            PreviewSwitch("Import 2 unfinished tasks",false);
+            view.Buttons("Confirm and sync",null,"Cancel",null);
+            Save("replacement");
+            if(view.Detail.isTextOverflowing || view.Status.isTextOverflowing || view.SwitchLabel.isTextOverflowing)
+                throw new InvalidOperationException("Cloud replacement warning overflows at "+size);
             view.Begin("Review changes","One task, two versions","Task title","Original   Complete the report",
                 "Other tasks keep syncing while you decide.");
             view.Left.text="Submitted edit\nFinish the report on Friday";

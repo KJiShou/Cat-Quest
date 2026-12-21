@@ -10,6 +10,8 @@ When independent saves exist on both sides, pick a primary save. Optionally impo
 
 Before switching, the app writes a portable SQLite backup next to the database under `CloudBackups/before-cloud-*.sqlite3`. Treat backups as private. Resolve pending changes and disable sync on that device before restoring a backup through the in-game import flow.
 
+If another device replaces the primary save while this one is offline, open **Review saves**. Cancel to keep the current save, or join the new save and optionally import unfinished tasks. Pending rewards from the old save stay with that save. When edits or conflicts are pending, the app also keeps a local recovery copy at `CloudBackups/unsynced-*.sqlite3`. It contains the original queue and account identifier. Keep this copy private and use the portable backup for imports.
+
 - Shared data includes tasks, recurrence, occurrences, history, daily rewards, focus, currency, inventory, upgrades, chests, battles, tutorial and mail state. Device preferences, account credentials, notification settings and public leaderboard consent stay local.
 - Offline task edits, completions and focus records use a transactional SQLite outbox. The service settles rewards for the actual completion date in the account time zone. Purchases, claims, upgrades and battles require connectivity. Finish active sessions and settle pending changes before turning off sync.
 - Independent fields merge automatically. Resolve competing edits in **Review edits** by choosing a version or merging fields. Deletion plus completion keeps the task deleted and records one result. One online timer is shared. Offline focus intervals are deduplicated in UTC.
@@ -37,9 +39,12 @@ node --test Firebase/functions/test/sync.test.js
 ./Tools/Verify-CloudPlayer.ps1 -Platform Android -Emulator emulator-5582
 ./Tools/Verify-CloudPlayer.ps1 -Platform Android -Emulator emulator-5582 -SkipBuild -WithWindows "$env:TEMP/CatQuest-CloudTest-Win64"
 ./Tools/Verify-CloudPlayer.ps1 -Platform OSXUniversal -BuildOnly
+./Tools/Verify-CloudPlayer.ps1 -Platform iOS -BuildOnly
 ```
 
 Use Unity 6000.3.10f1 with the relevant build modules. Substitute the serial of an ARM64-capable Android emulator. The isolated players contain a blank test scene and synthetic credentials. The paired run uses one emulator account and two distinct native SQLite databases. See [verify-rules.mjs](verify-rules.mjs) for isolated Firestore access checks. A real Google sign-in, signed release, physical device and Apple callback test remain separate release checks.
+
+With Unity iOS Build Support installed, the iOS command exports a separate Xcode project with placeholder client IDs. It reports `CLOUD_IOS_EXPORT_PASS` after checking the GoogleSignIn package reference, native plugin, Security.framework, callback scheme and sign-in configuration. Verify signing, Keychain access, sign-in and callback handling on a Mac and an iOS device with real client IDs before release.
 
 ## Authorized release only
 

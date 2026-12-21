@@ -133,10 +133,12 @@ public sealed class CloudComparison
 {
     public CloudSaveSummary Local, Remote;
     public bool HasRemote => !string.IsNullOrEmpty(Head.epoch);
-    public bool RequiresChoice => Local.HasPlayData && HasRemote && !OnlyRemoteChanged;
+    public int UnsettledChanges { get; internal set; }
+    public bool CanUseLocal => UnsettledChanges==0 && string.IsNullOrEmpty(Head.timer) && string.IsNullOrEmpty(Head.battle);
+    public bool RequiresChoice => HasRemote && (Local.HasPlayData || EditedWhileOff || UnsettledChanges>0) && !OnlyRemoteChanged;
     public string Owner;
     internal CloudReply Head;
-    internal bool OnlyRemoteChanged;
+    internal bool OnlyRemoteChanged, EditedWhileOff;
     internal long LocalRevision;
     internal List<CloudRow> LocalRows, RemoteRows;
     public List<CloudRow> Importable(bool useLocal)

@@ -195,6 +195,34 @@ integration('deleted task never resurrects, offline completion and retries pay o
     assert.equal(read(result,'RewardDays').taskFishCoins,11);
   }
 });
+integration('converting a task between daily and once during completion keeps one receipt in either order',async()=>{
+  const day='2026-08-08';
+  for(const daily of [false,true]) for(const first of ['edit','finish','new-finish']) {
+    const {push,send,epoch}=await setup();
+    const initial={...task,daily}, changed={...task,daily:!daily};
+    let rev=0;
+    if(!daily) {
+      await push('SqlUpsertAsync',[row('Tasks','t',initial,task)],{day});
+      rev++;
+    }
+    const edit=()=>push('SqlUpsertAsync',[row('Tasks','t',changed,initial)],{day});
+    const finish=snapshot=>{
+      const h={id:id(),taskId:'t',snapshot,day:snapshot.daily?day:'once',completedUtc:new Date(now).toISOString()};
+      return push('CompleteAsync',[row('History',h.id,h)],{day});
+    };
+    if(first==='finish') await finish(initial);
+    await edit();
+    if(first==='new-finish') await finish(changed);
+    if(first!=='finish') await finish(initial);
+    if(first!=='new-finish') await finish(changed);
+    const result=await send({action:'snapshot',epoch,rev:rev+3});
+    assert.equal(read(result,'Profile').experience,127,'one payout');
+    assert.equal(result.rows.filter(r=>r.kind==='History').length,1,'one completion');
+    const active=result.rows.filter(r=>r.kind==='Occurrences').map(r=>JSON.parse(r.json))
+      .find(o=>o.day===(changed.daily?day:'once'));
+    assert.ok(active?.completed && active.rewardGranted,'current task stays complete');
+  }
+});
 integration('conflicting player names require a choice and choosing cannot modify a balance',async()=>{
   const starting={...profile,username:'Mochi'};
   const {push,send,epoch}=await setup(starting);
@@ -237,6 +265,56 @@ integration('concurrent spend serializes; lost acknowledgement cannot debit twic
   const updated=await send({action:'pull',epoch,rev:0});
   assert.equal(read(updated,'Profile').fishCoins,0);
   assert.equal(read(updated,'Profile').tickets,3);
+});
+integration('two devices claiming the same letter and a lost reply credit only its registered gift',async()=>{
+  const {push,send,epoch}=await setup();
+  const key='reward:'+id();
+  const gift={experience:7,fishCoins:35,bossTickets:1};
+  await db.collection('syncGifts').doc(hash(key)).create(gift);
+  const claim=(request,rev)=>push('ClaimLetterAsync',[
+    row('Profile','profile',{...profile,fishCoins:50000},profile),row('Mail',key,{state:2})
+  ],{id:request,rev});
+  const requests=[id(),id()];
+  const attempts=await Promise.allSettled(requests.map(request=>claim(request,0)));
+  assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
+  const winner=requests[attempts.findIndex(r=>r.status==='fulfilled')];
+  assert.equal((await claim(winner,0)).rev,1);
+  await assert.rejects(claim(id(),1),e=>e.status===409);
+  const result=await send({action:'snapshot',epoch,rev:1});
+  assert.deepEqual(read(result,'Profile'),{...profile,experience:107,fishCoins:135,tickets:3});
+  assert.equal(read(result,'Mail').state,2);
+});
+integration('daily goals count settled work on its account date and pay once per goal',async()=>{
+  const {push,send,epoch}=await setup();
+  const claim=(day,rev)=>push('ClaimDailyGoalAsync',[row('RewardDays',day,{day,firstQuestClaimed:true})],{rev});
+  await push('CompleteAsync',completion());
+  await assert.rejects(claim('2026-08-07',1),e=>e.status===409);
+  await assert.rejects(claim('2026-08-08',1),e=>e.status===409);
+  const h={id:id(),taskId:'t',snapshot:task,day:'2026-08-08',completedUtc:new Date(now).toISOString()};
+  await push('CompleteAsync',[row('History',h.id,h)]);
+  const attempts=await Promise.allSettled([claim(h.day,2),claim(h.day,2)]);
+  assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
+  await assert.rejects(claim(h.day,3),e=>e.status===409);
+  const result=await send({action:'snapshot',epoch,rev:3});
+  assert.equal(read(result,'Profile').tickets,3);
+  const today=result.rows.find(r=>r.kind==='RewardDays' && r.id===h.day);
+  assert.equal(JSON.parse(today.json).firstQuestClaimed,true);
+});
+integration('concurrent upgrades serialize and replaying an upgrade receipt cannot spend twice',async()=>{
+  const item={id:'boss1-weapon',level:1};
+  const {push,send,epoch}=await setup(profile,[row('Equipment',item.id,item)]);
+  const upgrade=(request,rev)=>push('UpgradeEquipmentAsync',[
+    row('EquipmentUpgrades',request,{id:request,itemId:item.id,fromLevel:1,toLevel:0})
+  ],{id:request,rev});
+  const requests=[id(),id()];
+  const results=await Promise.allSettled(requests.map(request=>upgrade(request,0)));
+  assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+  await upgrade(requests[results.findIndex(x=>x.status==='fulfilled')],0);
+  await assert.rejects(upgrade(id(),1),e=>e.status===409);
+  const state=await send({action:'snapshot',epoch,rev:1});
+  assert.equal(read(state,'Equipment').level,2);
+  assert.equal(read(state,'Profile').fishCoins,85);
+  assert.equal(state.rows.filter(r=>r.kind==='EquipmentUpgrades').length,1);
 });
 test('equipment snapshots apply only the correct slots, bonuses and combat abilities',async()=>{
   const ctx={now,get:async(_,id)=>({id,level:5})};

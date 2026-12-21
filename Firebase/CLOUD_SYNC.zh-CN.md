@@ -8,6 +8,7 @@
 
 - 首次开启会先查看存档。设备和云端都有独立进度时，玩家选择主存档，还可勾选导入另一份存档里未完成的任务及关联标签。同名标签沿用主存档，金币、装备、奖励、历史不会叠加。手动关闭后有独立进度，再次开启时也走这一步。
 - 启用前会在本地数据库旁的 `CloudBackups` 写入 `before-cloud-*.sqlite3`。只有玩家确认后才会切换。导入备份前先关闭本机同步。备份可能包含私人任务，请妥善保管。不要用旧的本地文件直接覆盖在线数据库。
+- 如果另一台设备在本机离线时更换了主存档，请在 **Review saves** 检查新旧进度。取消会保留本机状态。确认切换时可导入未完成的任务，旧存档的待结算奖励不会计入新存档。如果还有待上传操作或未解决的冲突，切换前会额外保留包含原始队列和账号标识的本机恢复副本 `CloudBackups/unsynced-*.sqlite3`。此副本仅供本机排查，请勿分享或作为便携存档导入。
 - 同步包含任务、子任务、标签、重复规则、完成与撤销记录、奖励日、专注、角色进度、鱼币、票券、装备、宝箱、战斗、教学与邮件状态。设备偏好、凭据、通知、排行榜授权留在本机。开启私人同步不会开启排行榜。
 - 在同步开启期间，断网仍可管理和完成任务、记录专注。未确认操作和任务变更在同一笔 SQLite 事务中保存。联网重试保留操作 ID。奖励按实际完成或结束时间和当时的账号时区结算。购物、兑换、领取、升级和战斗等需要联网。关闭前要先完成进行中的专注或战斗，并同步、解决待处理更改。
 - 不同字段自动合并，子任务按 ID 匹配。无法自动决定的编辑进入 **Review edits**，可保留版本或逐项合并。删除与完成同时发生时，任务保持删除，历史与奖励只保留一份。其他任务可以继续同步。
@@ -43,9 +44,12 @@ node --test Firebase/functions/test/sync.test.js
 ./Tools/Verify-CloudPlayer.ps1 -Platform Android -Emulator emulator-5582
 ./Tools/Verify-CloudPlayer.ps1 -Platform Android -Emulator emulator-5582 -SkipBuild -WithWindows "$env:TEMP/CatQuest-CloudTest-Win64"
 ./Tools/Verify-CloudPlayer.ps1 -Platform OSXUniversal -BuildOnly
+./Tools/Verify-CloudPlayer.ps1 -Platform iOS -BuildOnly
 ```
 
 替换为本机测试模拟器的序列号。测试 APK 是 ARM64，需要 ARM64 或支持 ARM64 转译的 Android 模拟器。脚本创建独立目录、空场景和 `com.catquest.cloudtest` 测试包。配对模式需在同一份代码上先构建 Windows、Android 两份测试包。它们使用相同模拟账号、各自独立的 SQLite 文件，测试同时编辑、离线完成与删除、冲突处理、专注接力和奖励。测试不会打开真实 Google 授权页。Firestore 规则请使用 [verify-rules.mjs](verify-rules.mjs) 在专用模拟器项目内运行。
+
+安装 Unity 的 iOS Build Support 后，最后一条命令会用占位客户端 ID 导出独立的 Xcode 工程，检查 GoogleSignIn 包引用、原生插件、Security.framework、URL Scheme 和登录配置。通过时会输出 `CLOUD_IOS_EXPORT_PASS`。导出检查无法验证签名、真机登录、钥匙串读写或回调。发布前请在 Mac 上用真实客户端配置验证这些流程。
 
 ## 经授权发布
 

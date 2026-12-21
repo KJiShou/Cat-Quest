@@ -32,6 +32,8 @@ public sealed partial class SqlitePlayerService
             return new CloudComparison {
                 Owner=owner, Head=head, LocalRows=local.Value, RemoteRows=remote, LocalRevision=local.Version,
                 Local=new CloudSaveSummary(local.Value), Remote=new CloudSaveSummary(remote),
+                UnsettledChanges=binding.Value.count+binding.Value.conflicts.Count,
+                EditedWhileOff=binding.Value.state.changedWhilePaused,
                 OnlyRemoteChanged=!binding.Value.state.enabled && binding.Value.state.epoch==head.epoch &&
                     !binding.Value.state.changedWhilePaused
             };
@@ -59,12 +61,17 @@ public sealed partial class SqlitePlayerService
                 throw new CloudFailure("Finish Focus or battle before switching saves.");
             if (useLocal && (head.timer?.Length>0 || head.battle?.Length>0))
                 throw new CloudFailure("Finish the active cloud session before replacing the save.");
-            if (useLocal && (local.Value.count>0 || local.Value.conflicts.Count>0))
+            bool unsettled=local.Value.count>0 || local.Value.conflicts.Count>0;
+            if (useLocal && unsettled)
                 throw new CloudFailure("Keep the newer cloud save and import unfinished tasks. Unsettled rewards cannot be uploaded as a new master.");
             if (repository.DatabasePath!=":memory:") {
                 var folder=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(repository.DatabasePath),"CloudBackups");
-                var destination=System.IO.Path.Combine(folder,"before-cloud-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N")+".sqlite3");
-                CheckCloud(await repository.ExportBackupAsync(destination));
+                var suffix=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N")+".sqlite3";
+                CheckCloud(await repository.ExportBackupAsync(System.IO.Path.Combine(folder,"before-cloud-"+suffix)));
+                // Portable exports deliberately omit the sync journal and conflicts.
+                // Preserve these locally before joining a different save generation.
+                if (unsettled)
+                    CheckCloud(await CloudStore.CreateRecoveryBackupAsync(System.IO.Path.Combine(folder,"unsynced-"+suffix)));
             }
             var chosen=new List<CloudRow>(useLocal ? preview.LocalRows : preview.RemoteRows);
             var imports=importUnfinished ? preview.Importable(useLocal) : new List<CloudRow>();

@@ -1,7 +1,7 @@
 # Isolated developer player. No production configuration, authored scenes or real user saves.
 [CmdletBinding()]
 param(
-    [ValidateSet("Android","Win64","OSXUniversal")][string]$Platform="Android",
+    [ValidateSet("Android","Win64","OSXUniversal","iOS")][string]$Platform="Android",
     [string]$Unity="C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Unity.exe",
     [ValidatePattern('^(emulator-\d+|127\.0\.0\.1:\d+)$')][string]$Emulator="emulator-5582",
     [string]$Staging,
@@ -52,12 +52,19 @@ if(!$SkipBuild) {
     $arguments="-batchmode -nographics -quit -buildTarget $Platform -projectPath ""$Staging"" -executeMethod CloudSmokeBuild.Build -logFile ""$log"""
     $process=Start-Process -FilePath $Unity -WindowStyle Hidden -ArgumentList $arguments -PassThru
     $process.WaitForExit()
-    if($process.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Pattern 'CLOUD_BUILD_PASS' -Quiet)) {
+    $expected=@{Win64='StandaloneWindows64';OSXUniversal='StandaloneOSX';Android='Android';iOS='iOS'}[$Platform]
+    if($process.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Pattern "^CLOUD_BUILD_PASS $expected$" -Quiet)) {
         throw "Isolated build failed. See $log"
+    }
+    if($Platform -eq 'iOS') {
+        if(!(Select-String -LiteralPath $log -Pattern '^CLOUD_IOS_EXPORT_PASS$' -Quiet)) {
+            throw "Xcode export validation failed. See $log"
+        }
+        Write-Output 'CLOUD_IOS_EXPORT_PASS'
     }
     Write-Output "CLOUD_BUILD_PASS $Platform"
 }
-if($BuildOnly -or $Platform -eq "OSXUniversal") {return}
+if($BuildOnly -or $Platform -in @("OSXUniversal","iOS")) {return}
 
 function Invoke-CloudAndroidCheck {
     param([string]$data,[string]$run)

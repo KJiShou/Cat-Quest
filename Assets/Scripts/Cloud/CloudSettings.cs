@@ -11,7 +11,7 @@ internal sealed class CloudSettings
     readonly AccountController account;
     readonly SqlitePlayerService service;
     readonly CloudPanelView view;
-    bool busy,locked,home;
+    bool busy,locked,home,showingReplacement;
     int generation;
     string currentOwner;
     CloudComparison comparison;
@@ -36,7 +36,7 @@ internal sealed class CloudSettings
         }
         if (!busy && home && !locked && service.CloudEnabled) {
             bool attention=service.CloudConflicts.Count>0 || service.CloudSaveChanged;
-            if (attention!=view.Tertiary.gameObject.activeSelf) Home();
+            if (attention!=view.Tertiary.gameObject.activeSelf || showingReplacement!=service.CloudSaveChanged) Home();
             else view.Status.text=Status();
         }
     }
@@ -89,8 +89,8 @@ internal sealed class CloudSettings
     string Status()
     {
         if(!service.CloudEnabled) return "This device is using its local save.";
-        if(service.CloudPending>0) return service.CloudPending+" changes waiting to sync. Rewards settle online.";
         if(service.CloudSaveChanged) return "The main save changed. Review your progress before continuing.";
+        if(service.CloudPending>0) return service.CloudPending+" changes waiting to sync. Rewards settle online.";
         if(service.CloudConflicts.Count>0) return service.CloudConflicts.Count+" changes need your review.";
         return service.CloudMessage;
     }
@@ -117,10 +117,10 @@ internal sealed class CloudSettings
                 if(value) Compare(); else Pause();
             });
             if(on) {
-                bool replace=service.CloudSaveChanged;
+                showingReplacement=service.CloudSaveChanged;
                 bool review=service.CloudConflicts.Count>0;
-                view.Buttons("Sync now",Sync,"Time zone",Zone,replace?"Review saves":review?"Review edits":null,
-                    ()=>{if(replace)Compare();else Review();});
+                view.Buttons("Sync now",Sync,"Time zone",Zone,showingReplacement?"Review saves":review?"Review edits":null,
+                    ()=>{if(service.CloudSaveChanged)Compare();else Review();});
             } else view.Buttons("Review saves",Compare);
         }
         Render();
@@ -156,13 +156,22 @@ internal sealed class CloudSettings
         comparison=preview; home=false;
         if(!preview.HasRemote){Confirm(true);return;}
         if(!preview.RequiresChoice){Confirm(false);return;}
-        view.Begin("Choose a save","Which progress should continue?",
-            "Choose one main save for all synced devices.",
-            "You can also import unfinished tasks from the other save.",
-            "Coins, equipment and rewards will not be added together.");
+        if(!preview.CanUseLocal) {
+            view.Begin("Review saves","The cloud save has changed",
+                preview.UnsettledChanges>0?"Another device replaced the main save. This device still has pending changes."
+                    :"Finish the shared Focus or battle before replacing the cloud save.",
+                "If you continue, you can import unfinished tasks from this device.",
+                "Cancel to keep this device's progress unchanged.");
+            view.Buttons("Use cloud",()=>Confirm(false),"Cancel",Home);
+        } else {
+            view.Begin("Choose a save","Which progress should continue?",
+                "Choose one main save for all synced devices.",
+                "You can also import unfinished tasks from the other save.",
+                "Coins, equipment and rewards will not be added together.");
+            view.Buttons("Use cloud",()=>Confirm(false),"Use this device",()=>Confirm(true),"Cancel",Home);
+        }
         view.Left.text=Summary("This device",preview.Local);
         view.Right.text=Summary("Cloud",preview.Remote);
-        view.Buttons("Use cloud",()=>Confirm(false),"Use this device",()=>Confirm(true),"Cancel",Home);
     },Home);
     static string Summary(string source,CloudSaveSummary data) => source+"\nLevel "+data.level+"    •    "+data.fish+" Fish Coins\n"+
         data.tasks+" tasks    •    "+data.history+" in history";
@@ -171,11 +180,12 @@ internal sealed class CloudSettings
         home=false;
         var preview=comparison;
         var extra=preview.Importable(local).Where(r=>r.kind=="Tasks").Select(r=>r.Read<QuestTask>().title).ToArray();
-        view.Begin("Confirm sync",local?"Use this device's save?":"Use your cloud save?",
-            local && preview.HasRemote ? "This replaces the cloud save for all connected devices. Other devices will be asked to review it."
-            :local?"Upload your progress to your private Google account save.":"This replaces local progress with your cloud save.",
-            extra.Length>0?string.Join("   •   ",extra.Take(4))+(extra.Length>4?"   +"+(extra.Length-4):""):"",
-            "A local backup will be saved before switching.");
+        string titles=string.Join("   •   ",extra.Take(4))+(extra.Length>4?"   +"+(extra.Length-4):"");
+        if(preview.UnsettledChanges>0) view.ReplacementWarning(preview.UnsettledChanges,titles);
+        else view.Begin("Confirm sync",local?"Use this device's save?":"Use your cloud save?",
+                local && preview.HasRemote ? "This replaces the cloud save for all connected devices. Other devices will be asked to review it."
+                :local?"Upload your progress to your private Google account save.":"This replaces local progress with your cloud save.",
+                titles,"A local backup will be saved before switching.");
         bool import=false;
         if(extra.Length>0)view.SetSwitch("Import "+extra.Length+" unfinished tasks",false,v=>import=v);
         view.Buttons("Confirm and sync",()=>Run(async guard=>{
