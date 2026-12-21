@@ -4,7 +4,7 @@ The browser edition shares the existing tasks, progression, equipment, Boss and
 Focus rules with the Windows application. It is intended for desktop browsers.
 Windows remains the complete desktop experience. [Play the browser edition on
 itch.io](https://kjishou.itch.io/cat-quest). Separate [Mac local-test build tools](mac-release.zh-CN.md)
-are available; the native Mac edition still needs real-device testing and has no Pet Widget.
+include an Apple Silicon desktop build with a borderless Pet Widget.
 
 ## Platform differences
 

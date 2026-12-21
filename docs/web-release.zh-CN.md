@@ -2,7 +2,7 @@
 
 网页试玩版与 Windows 版共用任务、奖励、装备、Boss 和 Focus 规则，面向桌面浏览器。
 Windows 版保留完整桌面功能。可[在 itch.io 试玩](https://kjishou.itch.io/cat-quest)。另有独立的
-[Mac 本地测试构建工具](mac-release.zh-CN.md)，尚待实机验证，不包含 Mac 桌面宠物窗口。
+[Mac 本地测试构建工具](mac-release.zh-CN.md)，供 Apple Silicon Mac 使用原生无边框桌宠。
 
 ## 功能区别
 

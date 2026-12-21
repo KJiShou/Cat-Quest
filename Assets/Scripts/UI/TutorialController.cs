@@ -336,7 +336,9 @@ public sealed class TutorialController : MonoBehaviour
                 text = "Open Insights to review saved Focus time by day, week, month or year. Select a tag to see time spent on that activity, or choose All Tags for the full view."; break;
             case 8:
                 anchor = petWidget ? petWidget.transform.parent as RectTransform : null;
-                text = "On Windows, turn on Pet Widget in the header to keep the timer visible while you work in another app. You can pin, move or resize the window. Closing it keeps Focus running in Cat Quest."; break;
+                text = AppPlatform.MacDesktop
+                    ? "Turn on Pet Widget in the header. Drag your cat to move it, hover to see the timer, or right-click for Focus controls and size. Hiding your cat keeps Focus running."
+                    : "On Windows, turn on Pet Widget in the header to keep the timer visible while you work in another app. You can pin, move or resize the window. Closing it keeps Focus running in Cat Quest."; break;
             default:
                 anchor = focusPage.start.transform as RectTransform;
                 text = "You are ready. Click Start Focus in the highlighted area to begin. Switching pages or apps will keep it running. Skip this guide if you are not ready to start."; break;

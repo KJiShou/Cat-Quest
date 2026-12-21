@@ -1,4 +1,4 @@
-# 专注页面与 Windows 桌面伙伴
+# 专注页面与桌面伙伴
 
 [English](FOCUS_COMPANION.md) | [简体中文](FOCUS_COMPANION.zh-CN.md)
 
@@ -8,7 +8,17 @@
 
 训练场景填满圆角裁切背景，隐藏独立页标题和 Return to Dashboard，使用共用侧栏。各模式按需显示白色专注与休息卡，天空显示计时，湖景内有 Start Focus。标签框按名字不区分大小写搜索，选择替换旧标签并关闭，No tags 清空，点击外部或 Escape 关闭。奖励格复用 Task Details 的蓝色鱼币、EXP 格并补同风格券格，显示预览和已结算值。额度卡显示当日使用量及限制。
 
-## 伙伴窗口
+## macOS 桌宠
+
+Apple Silicon Mac 上达到 2 级后，打开顶栏的 **Pet Widget**。拖动猫咪可以移动。右键单击或按住 Control 点猫咪，可开始专注、确认提前结束、结束休息或重试保存。菜单提供 S、M、L 三档大小。选择 **Hide pet** 后专注继续。普通窗口上方会显示猫咪，进入全屏时自动隐藏。
+
+右键菜单的 **Timer** 一行可以选择 **Hover**（默认，悬停在桌宠或浮岛上时显示）或 **Always**（始终显示）。计时框跟随浮岛的可见区域居中，浮岛展开、收起或转向时会同步移动。靠近屏幕顶部时，计时框会移到岛下方。
+
+待机和休息时，猫咪独自站在小浮岛上。开始专注后，浮岛向前伸展，橡果跳上来陪练。每次命中，橡果会弹起，刀光与橡果接触的地方会闪一下金色星光。专注结束时，橡果离开，浮岛缩回。右侧空间不足时，猫咪会原地转向左边。开启「减少动态效果」后，浮岛和角色以静态姿势展示。
+
+AppKit 面板和 Cat Quest 在同一进程运行。`MacPetWidget` 使用 `FocusController` 的计时，并把操作交给 `CompanionHost`。重启时恢复开关、显示器、位置、尺寸和计时显示方式。插件构建与打包见 [Mac 本地测试版](docs/mac-release.zh-CN.md)。
+
+## Windows 伙伴窗口
 
 Windows 应用启动时预先加载隐藏的伙伴进程，隐藏时开关仍为关闭；Pet Widget 随后直接显示已加载的 420×300 默认置顶窗口，浅色标题栏居中显示主程序发布的玩家名，包含 Pin、Minimize、Close。Close 来自 SimpleCasual Lobby_Popup_User_Info，置顶和最小化用 Lucide 图标，许可在 `Assets/Generated/Icons/WindowControls`。伙伴不读玩家存档。
 

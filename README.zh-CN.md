@@ -56,7 +56,7 @@ Cat Quest 是使用 Unity 和 C# 开发的 Windows 桌面效率应用，也是�
 | **Dashboard 仪表盘** | 查看猫咪、等级、任务、每日奖励、专注入口和排行榜预览。在设置中选择显示的卡片。 |
 | **任务管理** | 创建一次性 Todo 和每日重复任务，设置描述、子任务、日期、标签及手动难度，搜索、筛选、编辑、完成和查看历史。 |
 | **Focus 专注** | 使用番茄钟、正计时或倒计时，查看统计，并通过明确的提前结束、取消和重试保存操作管理会话。 |
-| **桌面伙伴** | 在单独的 Windows Pet Widget 窗口查看伙伴，主应用仍负责专注会话。 |
+| **桌面伙伴** | 达到 2 级后打开 Pet Widget。Apple Silicon Mac 上显示无边框猫咪，Windows 上显示独立伙伴窗口。主应用负责专注和奖励结算。 |
 | **猫咪与装备** | 获取经验与鱼币、升级、查看属性、管理三个装备槽、升级装备及自动选择搭配。 |
 | **Boss 成长** | 挑战 Cyclope、Orc、Demon，获得熟练度装备并解锁循环的 Master Stage。 |
 | **AI Chat，可选** | 查询任务，审阅 AI 提议的新任务或修改，再确认保存。难度始终由用户决定。 |
@@ -311,7 +311,7 @@ Editor 消费请求后，检查结果内容及修改时间，缺失或旧文件�
 | 现象 | 检查 |
 | --- | --- |
 | Focus、Boss 或排行榜被锁定 | Focus 需 Lv.2，Boss 和排行榜需 Lv.5，后续 Boss 还有胜利与等级条件 |
-| Editor 无法打开 Pet Widget | 将 Windows 构建输出到 `Builds/Windows/CatQuest.exe` 并查看应用错误 |
+| Editor 无法打开 Pet Widget | 先达到 2 级解锁专注。Mac 请检查[原生插件](docs/mac-release.zh-CN.md)，Windows 请构建到 `Builds/Windows/CatQuest.exe` |
 | Google 登录不可用 | 按 Firebase 指南提供本地配置资产 |
 | 排行榜为空或不可用 | 检查登录、网络、已部署规则和索引，以及是否存在自愿发布的记录 |
 | AI 无法连接或回复 | 检查连接、额度和服务权限，期间可继续手动管理任务 |
@@ -329,7 +329,7 @@ Editor 消费请求后，检查结果内容及修改时间，缺失或旧文件�
 | [Boss 战斗](BOSS_BATTLE.zh-CN.md) / [装备](EQUIPMENT.zh-CN.md) | 战斗、成长及搭配 |
 | [AI](AI_IMPLEMENTATION.zh-CN.md) | 聊天与确认后的任务建议 |
 | [网页试玩版 / itch.io](docs/web-release.zh-CN.md) | Web 构建、平台差异、浏览器存档与上传步骤 |
-| [Mac 本地测试版](docs/mac-release.zh-CN.md) | Apple Silicon / Mono 无 Pet Widget 构建、打包与实机检查 |
+| [Mac 本地测试版](docs/mac-release.zh-CN.md) | Apple Silicon / Mono 构建、原生桌宠、打包与实机检查 |
 | [排行榜](LEADERBOARD.zh-CN.md) / [Firebase 配置](Firebase/SETUP.zh-CN.md) | 可选在线排名及部署 |
 | [设置](SETTINGS.zh-CN.md) / [声音](SOUND.zh-CN.md) | 偏好、标签、通知及音频 |
 | [教学](TUTORIAL_SYSTEM.zh-CN.md) / [光标](CURSOR_SYSTEM.zh-CN.md) | 新手流程、等级门槛和光标 |
