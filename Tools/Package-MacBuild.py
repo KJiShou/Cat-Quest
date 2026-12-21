@@ -1,4 +1,4 @@
-"""Package a Unity macOS .app on Windows with Unix execution permissions intact.
+"""Package a Unity macOS .app on Windows or macOS with Unix permissions intact.
 
 Usage: python Tools/Package-MacBuild.py Builds/CatQuest-Mac-YYYYMMDD
 The input directory must contain Cat Quest.app. Never modifies the application.
@@ -31,6 +31,17 @@ def main():
         raise ValueError("Expected an Apple Silicon (ARM64) Mach-O executable.")
     if not (app / "Contents/Resources/Data/Managed/Assembly-CSharp.dll").is_file():
         raise ValueError("The Mono application assembly is missing.")
+    pet = app / "Contents/PlugIns/ARM64/CatQuestMacPet.bundle/Contents"
+    plugin = pet / "MacOS/CatQuestMacPet"
+    if not plugin.is_file() or not (pet / "Resources/Pet.plist").is_file():
+        raise ValueError("The Mac Pet Widget plug-in or its artwork is missing.")
+    with (pet / "Resources/Pet.plist").open("rb") as source:
+        art = plistlib.load(source)
+    duration = art.get("FocusTrainingLoop", {}).get("duration", 0)
+    if (not 0 < art.get("hitTime", 0) < duration - .2
+            or art.get("Acorn", {}).get("duration") != duration
+            or any(not 0 <= art.get(key, -1) < len(art.get("images", [])) for key in ("base", "wing"))):
+        raise ValueError("Missing or outdated island artwork. Rebuild the Mac Pet Widget and the app.")
     archive = root.with_suffix(".zip")
     if archive.exists():
         raise FileExistsError(f"Refusing to overwrite {archive}")
@@ -69,12 +80,17 @@ def main():
         bad = package.testzip()
         if bad:
             raise ValueError(f"ZIP CRC failure: {bad}")
-        main_entry = package.getinfo(executable.relative_to(root).as_posix())
-        if main_entry.create_system != 3 or not (main_entry.external_attr >> 16) & stat.S_IXUSR:
-            raise ValueError("The packaged application lost its execution permission.")
+        for binary in (executable, plugin):
+            entry = package.getinfo(binary.relative_to(root).as_posix())
+            if entry.create_system != 3 or not (entry.external_attr >> 16) & stat.S_IXUSR:
+                raise ValueError(f"Lost execution permission for {binary.name}.")
         count = len(package.infolist())
+    # The Python 3.9 provided by macOS Command Line Tools has no file_digest.
+    checksum = hashlib.sha256()
     with archive.open("rb") as source:
-        digest = hashlib.file_digest(source, "sha256").hexdigest()
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            checksum.update(chunk)
+    digest = checksum.hexdigest()
     result = {"archive": str(archive), "bytes": archive.stat().st_size, "sha256": digest,
               "entries": count, "crc": "PASS", "architecture": "ARM64", "backend": "Mono",
               "minimumMacOS": info.get("LSMinimumSystemVersion"),

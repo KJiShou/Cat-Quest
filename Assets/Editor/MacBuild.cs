@@ -22,7 +22,7 @@ public static class MacBuild
         public string architecture;
     }
     static MacBuild() { EditorApplication.update += Poll; }
-    [MenuItem("Tools/Cat Quest/Build Mac Version (Apple Silicon, No Widget)")]
+    [MenuItem("Tools/Cat Quest/Build Mac Version (Apple Silicon)")]
     public static void RequestBuild()
     {
         if (File.Exists(RequestPath) || !string.IsNullOrEmpty(SessionState.GetString(Pending, "")))
@@ -77,7 +77,9 @@ public static class MacBuild
         SessionState.EraseString(Pending);
         try
         {
-            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+            // Setting an already-default backend serializes an unwanted override.
+            if (saved.backend != ScriptingImplementation.Mono2x)
+                PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
             // Match Unity 6000.3 DesktopStandaloneBuildWindowExtension's platform setting.
             EditorUserBuildSettings.SetPlatformSettings(PlatformName, "Architecture", "arm64");
             Directory.CreateDirectory(saved.request.outputDirectory);
@@ -92,6 +94,9 @@ public static class MacBuild
             string binaries = Path.Combine(app, "Contents/MacOS");
             if (!File.Exists(Path.Combine(app, "Contents/Info.plist")) || !Directory.Exists(binaries) || !Directory.EnumerateFiles(binaries).Any())
                 throw new IOException("Unity did not generate a complete .app. Restart the Editor after installing the build module and retry.");
+            string pet = Path.Combine(app, "Contents/PlugIns/ARM64/CatQuestMacPet.bundle/Contents");
+            if (!File.Exists(Path.Combine(pet, "MacOS/CatQuestMacPet")) || !File.Exists(Path.Combine(pet, "Resources/Pet.plist")))
+                throw new IOException("Missing Mac Pet Widget. Check Assets/Plugins/CatQuestMacPet.bundle or rebuild it with python3 Tools/MacPet/build.py on macOS.");
             using (var binary = new BinaryReader(File.OpenRead(Path.Combine(binaries, PlayerSettings.productName))))
                 if (binary.ReadUInt32() != 0xFEEDFACF || binary.ReadUInt32() != 0x0100000C)
                     throw new IOException("The exported executable is not ARM64. Check the macOS build profile architecture override.");
@@ -102,7 +107,8 @@ public static class MacBuild
         finally
         {
             EditorUserBuildSettings.SetPlatformSettings(PlatformName, "Architecture", saved.architecture);
-            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, saved.backend);
+            if (saved.backend != ScriptingImplementation.Mono2x)
+                PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, saved.backend);
             if (saved.priorTarget != BuildTarget.StandaloneOSX)
                 EditorUserBuildSettings.SwitchActiveBuildTargetAsync(BuildPipeline.GetBuildTargetGroup(saved.priorTarget), saved.priorTarget);
         }

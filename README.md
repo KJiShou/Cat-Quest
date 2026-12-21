@@ -56,7 +56,7 @@ The intended audience is students and desktop users who want task organization a
 | **Dashboard** | See your cat, level, task overview, daily rewards, Focus shortcut and ranking preview. Choose which cards appear in Settings. |
 | **Task management** | Create one-off Todo items and recurring Daily Tasks. Add descriptions, subtasks, dates, tags and manual difficulty. Search, filter, edit, complete and review history. |
 | **Focus** | Choose Pomodoro, count-up or countdown timing. Track Focus statistics and use explicit End Early, Cancel and save-retry actions. |
-| **Desktop Companion** | Open the Windows Pet Widget as a separate companion window while the main app owns the active Focus session. |
+| **Desktop Companion** | At Level 2, enable Pet Widget for a borderless cat on Apple Silicon Macs or a separate companion window on Windows. The main app owns the Focus session. |
 | **Cat and equipment** | Earn EXP and Fish Coins, level up, inspect stats, equip three slots, upgrade owned items and use Auto Select. |
 | **Boss progression** | Challenge Cyclope, Orc and Demon. Collect mastery equipment and unlock the repeating Master Stage sequence. |
 | **AI Chat — optional** | Ask questions about tasks and review proposed new tasks or edits before saving them. Difficulty remains your choice. |
@@ -311,7 +311,7 @@ The open Editor consumes the request. Check the result's modification time and c
 | Symptom | Check |
 | --- | --- |
 | Focus, Boss or Leaderboard is locked | Current Cat Level: Focus unlocks at Lv.2. Boss/Leaderboard at Lv.5. Later bosses have additional victory/level gates. |
-| Pet Widget will not open from the Editor | Build the Windows player to `Builds/Windows/CatQuest.exe`. Inspect the error shown by the app. |
+| Pet Widget will not open from the Editor | Unlock Focus at Level 2. On Mac, check the [native plug-in](docs/mac-release.zh-CN.md). On Windows, build `Builds/Windows/CatQuest.exe`. |
 | Google sign-in is unavailable | Follow the Firebase setup guide and provide the local account configuration asset. |
 | Leaderboard is empty/unavailable | Check sign-in, connectivity, deployed Firestore rules/indexes and whether any players have opted in. |
 | AI cannot connect or respond | Check the AI settings connection and account usage/access. Continue using manual tasks while troubleshooting. |
@@ -329,7 +329,7 @@ The open Editor consumes the request. Check the result's modification time and c
 | [Boss battles](BOSS_BATTLE.md) / [Equipment](EQUIPMENT.md) | Combat, progression and loadouts |
 | [AI](AI_IMPLEMENTATION.md) | Chat and confirmed task proposals |
 | [Browser edition / itch.io](docs/web-release.md) | Web build, platform differences, browser saves and upload steps |
-| [Mac local test build (Chinese)](docs/mac-release.zh-CN.md) | Apple Silicon / Mono build without Pet Widget, packaging and Mac smoke checks |
+| [Mac local test build (Chinese)](docs/mac-release.zh-CN.md) | Apple Silicon / Mono build, native desktop pet, packaging and Mac smoke checks |
 | [Leaderboard](LEADERBOARD.md) / [Firebase setup](Firebase/SETUP.md) | Optional online ranking and deployment |
 | [Settings](SETTINGS.md) / [Sound](SOUND.md) | Preferences, tags, notifications and audio |
 | [Tutorial](TUTORIAL_SYSTEM.md) / [Cursor](CURSOR_SYSTEM.md) | Onboarding, feature gates and cursor configuration |

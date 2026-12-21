@@ -1,6 +1,18 @@
-# Focus page and Windows companion
+# Focus page and desktop companions
 
 [English](FOCUS_COMPANION.md) | [简体中文](FOCUS_COMPANION.zh-CN.md)
+
+## macOS Pet Widget
+
+On an Apple Silicon Mac, unlock Focus at Level 2 and turn on **Pet Widget** in the header. Drag the cat to move it. Right-click or Control-click to start Focus, confirm an early end, finish Rest or retry a failed save. Choose **S**, **M** or **L** in the same menu. **Hide pet** leaves the session running. The cat stays above regular windows and hides temporarily in full screen.
+
+In the **Timer** row, choose **Hover** (default) to see the time when the pointer is over the pet or island, or **Always** to keep it visible. The timer stays centered over the visible island as it expands, shrinks or turns. Near the top of the screen, it moves below the island.
+
+The cat stands on a small floating island. When Focus starts, the island extends and an acorn hops on. Each hit makes the acorn bounce and a small star flash. When Focus ends, the island shrinks back under the cat. Near the right edge, the cat turns left so the acorn stays on screen. Reduce Motion keeps the island and characters still.
+
+The AppKit panels run inside Cat Quest. `MacPetWidget` forwards commands to `CompanionHost` and presents the clock from `FocusController`. Cat Quest remembers the switch, display, position, size and timer visibility on launch. The [Mac build guide](docs/mac-release.zh-CN.md) describes the plug-in and packaging.
+
+## Focus and the Windows companion
 
 Open `Assets/Scenes/CharacterHome.unity` and select Focus. Choose Pomodoro (default), Stopwatch or Countdown. Stopwatch counts up until End Focus, including beyond three hours. Countdown accepts 1–180 whole minutes (default 25) and finishes automatically. Only Pomodoro enters Rest. Choose Focus and Rest durations with whole-minute sliders (each 1–60 minutes, defaults 25/5), and one optional tag from the Tasks tag catalog. Start Focus is inside the lake training view. All modes offer End Focus with confirmation. Confirming saves earned focus time and rewards under the existing rules; Pomodoro then starts Rest only after persistence succeeds. Actual cancellation and technical interruption still grant no rewards. Tags are optional and do not affect rewards or complete tasks.
 

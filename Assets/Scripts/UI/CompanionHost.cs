@@ -11,7 +11,7 @@ public sealed class CompanionHost : MonoBehaviour
 {
     public static CompanionHost Instance { get; private set; }
     // Process lifetime is separate from the user-visible toggle (updates must await exit).
-    public bool IsRunning => process != null && !process.HasExited;
+    public bool IsRunning => macPet != null ? macPet.IsOpen : process != null && !process.HasExited;
     public bool IsOpen => visible && IsRunning;
     bool visible;
     static bool IsolatedSmoke => CompanionProtocol.HasArgument("--focus-smoke");
@@ -21,7 +21,10 @@ public sealed class CompanionHost : MonoBehaviour
     public string DirectoryPath { get; private set; }
     public string OwnerId { get; private set; }
     public bool Enabled { get; private set; }
-    public bool IsUnlocked => AppPlatform.WindowsDesktop && GameDataManager.Instance.Service.CanAccess(ProgressionFeature.Focus);
+    public bool IsUnlocked => AppPlatform.SupportsPetWidget && (!AppPlatform.MacDesktop || GameDataManager.Instance.IsReady)
+        && GameDataManager.Instance.Service.CanAccess(ProgressionFeature.Focus);
+    MacPetWidget macPet;
+    bool restoreMacPet;
     FocusController focus;
     SqlitePlayerService service;
     Process process;
@@ -46,14 +49,23 @@ public sealed class CompanionHost : MonoBehaviour
         OwnerId=Guid.NewGuid().ToString("N");
         DirectoryPath=Path.Combine(Application.temporaryCachePath,"Companion",OwnerId);
         if (CompanionProtocol.HasArgument("--focus-smoke")) Directory.CreateDirectory(DirectoryPath);
-        Enabled=IsUnlocked && UsesWidgetPreference && PlayerPrefs.GetInt("PetWidgetEnabled",0)==1;
+        if (AppPlatform.MacDesktop) {
+            macPet = new MacPetWidget();
+            restoreMacPet = macPet.RestoreOnLaunch;
+        } else Enabled=IsUnlocked && UsesWidgetPreference && PlayerPrefs.GetInt("PetWidgetEnabled",0)==1;
         focus.Changed+=PublishIfOpen;
         service=GameDataManager.Instance.Service;service.Changed+=PublishIfOpen;
     }
     public void SetEnabled(bool enabled)
     {
-        if (!AppPlatform.WindowsDesktop) { Error = AppPlatform.DesktopMessage; return; }
+        if (!AppPlatform.SupportsPetWidget) { Error = AppPlatform.DesktopMessage; return; }
         if(enabled && !IsUnlocked) { Error=GameDataManager.Instance.Service.AccessMessage(ProgressionFeature.Focus); return; }
+        if (macPet != null) {
+            restoreMacPet = false;
+            if (enabled) Open();
+            else CloseWindow();
+            return;
+        }
         Enabled=enabled; SaveWidgetPreference(enabled);
         if(enabled) Open(); else CloseWindow();
     }
@@ -61,9 +73,15 @@ public sealed class CompanionHost : MonoBehaviour
     public void WarmUp() { if (!IsRunning) Launch(false); }
     bool Launch(bool show)
     {
-        if (!AppPlatform.WindowsDesktop) { Error = AppPlatform.DesktopMessage; return false; }
+        if (!AppPlatform.SupportsPetWidget) { Error = AppPlatform.DesktopMessage; return false; }
         if(updateShutdown) return false;
         if(show && !IsUnlocked) { Error=GameDataManager.Instance.Service.AccessMessage(ProgressionFeature.Focus); return false; }
+        if (macPet != null) {
+            if (!show) return false;
+            Enabled = visible = macPet.Open(out string error);
+            Error = error;
+            return visible;
+        }
         if(closing && IsRunning) { Error="Pet Widget is closing. Try again shortly."; return false; }
         visible = show;
         if(IsRunning) { if(authenticated) pipe.Send(show ? "show" : "hide"); return true; }
@@ -105,12 +123,29 @@ public sealed class CompanionHost : MonoBehaviour
     public void CloseWindow()
     {
         visible = false;
+        if (macPet != null) { Enabled = false; macPet.Close(false); return; }
         if (authenticated) pipe?.Send("hide");
     }
-    public void BeginUpdateShutdown() { updateShutdown=true; closing=true; visible=false; if(authenticated) pipe?.Send("close"); }
-    public void CancelUpdateShutdown() { updateShutdown=false; }
+    public void BeginUpdateShutdown() { updateShutdown=true; closing=true; visible=false; macPet?.Close(true); if(authenticated) pipe?.Send("close"); }
+    public void CancelUpdateShutdown() { updateShutdown=false; restoreMacPet = macPet != null && Enabled; }
+    void OnDisable()
+    {
+        // A disabled host (including an Editor reload) must not leave an
+        // unresponsive native panel floating above other applications.
+        if (macPet != null && macPet.IsOpen) { macPet.Close(true); restoreMacPet = Enabled; }
+    }
     void Update()
     {
+        if (macPet != null) {
+            if (updateShutdown || GameDataManager.Instance.IsShuttingDown) return;
+            if (restoreMacPet && IsUnlocked && GameDataManager.Instance.Ready.IsCompletedSuccessfully
+                && GameDataManager.Instance.Ready.Result.Succeeded) SetEnabled(true);
+            if (!macPet.IsOpen) return;
+            if (!IsUnlocked) { SetEnabled(false); return; }
+            var command = macPet.Poll(focus, OwnerId);
+            if (command != null) _ = ExecuteAsync(command);
+            return;
+        }
         if (process == null) return;
         if (process.HasExited) {
             pipe?.Dispose(); pipe = null; process.Dispose(); process = null;
@@ -181,7 +216,10 @@ public sealed class CompanionHost : MonoBehaviour
             case "end": return await focus.EndEarlyAsync();
             case "cancel": return await focus.CancelAsync();
             case "retry": return await focus.RetrySettlementAsync();
-            case "hide": visible = false; Enabled = false; SaveWidgetPreference(false); return true;
+            case "hide":
+                if (macPet != null) SetEnabled(false);
+                else { visible = false; Enabled = false; SaveWidgetPreference(false); }
+                return true;
             case "rest": if (focus.Phase != FocusPhase.Resting) return false; focus.EndRest(); return true;
             default: return false;
         }
@@ -215,7 +253,8 @@ public sealed class CompanionHost : MonoBehaviour
     {
         if(focus!=null) focus.Changed-=PublishIfOpen;
         if(service!=null)service.Changed-=PublishIfOpen;
-        if (IsRunning) { if(authenticated) pipe?.Send("close"); process.CloseMainWindow(); }
+        macPet?.Close(true);
+        if (process != null && !process.HasExited) { if(authenticated) pipe?.Send("close"); process.CloseMainWindow(); }
         pipe?.Dispose();
         process?.Dispose();
         if(Instance==this) Instance=null;
