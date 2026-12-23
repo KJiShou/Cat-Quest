@@ -55,6 +55,86 @@ static void Menu(CQPetMenu *view, NSString *file) {
 }
 static double Number(id art, NSString *key) { return [[art valueForKey:key] doubleValue]; }
 
+static void VerifyCoveredFace(CQPetArt *art, CGPoint fitted) {
+    CALayer *mask = [art valueForKey:@"mask"], *mouth = [art valueForKey:@"mouth"];
+    CALayer *tongue = [art valueForKey:@"tongue"];
+    Check(mask.superlayer == [art valueForKey:@"head"] && !mask.hidden && mask.opacity == 1 &&
+              CGPointEqualToPoint(mask.position, fitted) && mouth.opacity == 0 && tongue.opacity == 0,
+          @"sleep uncovered the face");
+}
+
+static void VerifySleep(CQPetArt *art, double t) {
+    CALayer *body = [art valueForKey:@"torso"], *head = [art valueForKey:@"head"];
+    CALayer *root = [art valueForKey:@"root"], *blade = [art valueForKey:@"sword"];
+    CALayer *mask = [art valueForKey:@"mask"];
+    CALayer *paw = body.sublayers.lastObject, *far = body.sublayers.firstObject;
+    // Real touch, pickup and training events, with only the idle wait skipped.
+    for (int run = 0; run < 6; run++) {
+        BOOL rest = run % 2, reduced = run == 5;
+        [art placeFeet:CGPointMake(480, 158) scale:(double[]){.36, .5, .68}[run / 2] facingLeft:rest];
+        [art animateTraining:NO reduced:reduced];
+        art.resting = rest;
+        [art step:t hover:NO];
+        [art setValue:@(t) forKey:@"lastTouch"];
+        double start = t + (rest ? 45 : 300);
+        CGPoint fixed = art.popupAnchor, fitted = mask.position;
+        double bottom = INFINITY, top = -INFINITY, low = INFINITY, high = -INFINITY;
+        int last = run == 2 ? 51 : 366;
+        CGPoint prev = CGPointZero;
+        for (int frame = -204; frame <= last; frame++) {
+            [art step:start + frame / 60. hover:NO];
+            Check(CGPointEqualToPoint(fixed, art.popupAnchor), @"sleep shifted island");
+            VerifyCoveredFace(art, fitted);
+            if (frame < 0) Check(Number(art, @"nap") == 0, @"fell asleep early");
+            if (frame == -15 && !reduced) Check(blade.hidden, @"blade still drawn before lying down");
+            CGPoint face = [root convertPoint:CGPointZero fromLayer:head];
+            if (!reduced && frame > 0) Check(hypot(face.x - prev.x, face.y - prev.y) < 8, @"sleep transition jumped");
+            prev = face;
+            if (frame < 120) continue;
+            CGPoint p = [root convertPoint:CGPointMake(42, 45) fromLayer:paw];
+            CGPoint q = [root convertPoint:CGPointMake(92, 32) fromLayer:far];
+            Check(fabs(p.y - 40) < 1 && fabs(q.y - 32) < 1 && p.x < q.x, @"forepaws moved during sleep");
+            Check(face.y > 145 && face.y < 154 && face.x > 10 && face.x < 30, @"chin off paws");
+            Check(blade.hidden && body.sublayers.lastObject == head, @"sleeping face obstructed");
+            double back = [root convertPoint:CGPointMake(0, 144) fromLayer:body].y;
+            bottom = fmin(bottom, back);
+            top = fmax(top, back);
+            low = fmin(low, face.y);
+            high = fmax(high, face.y);
+        }
+        if (reduced)
+            Check(top == bottom && high == low, @"reduced motion sleep changed");
+        else if (run != 2)
+            Check(top - bottom > 6 && top - bottom < 9 && high - low < 3, @"sleep breathing amplitude");
+        t = start + last / 60.;
+        if (run == 3)
+            art.dragging = YES;
+        else if (run == 4)
+            [art animateTraining:YES reduced:NO];
+        else {
+            CGPoint point = [art.stage.superlayer convertPoint:CGPointMake(0, 20) fromLayer:head];
+            Check([art touch:point] && [[art valueForKey:@"move"] isEqual:@"wake"], @"sleep tap missed");
+        }
+        for (int frame = 1; frame <= 100; frame++) {
+            if (run == 3 && frame == 40) {
+                art.dragging = NO;
+                [art land];
+            }
+            [art step:t + frame / 60. hover:NO];
+            VerifyCoveredFace(art, fitted);
+            if (frame == 1 && !reduced) {
+                CGPoint face = [root convertPoint:CGPointZero fromLayer:head];
+                Check(hypot(face.x - prev.x, face.y - prev.y) < 9, @"wake snapped upright");
+            }
+            if (run == 4 && frame == 45)
+                Check(Number(art, @"nap") == 0 && blade.opacity > .99, @"started training while curled up");
+        }
+        Check(Number(art, @"nap") == 0 && body.sublayers.lastObject == paw, @"wake did not restore pose");
+        t += 2;
+    }
+    puts("PASS masked sleep, grounded paws, breathing, interrupted nap, drag, training and reduced motion");
+}
+
 static void VerifyIdle(CQPetArt *art, double t) {
     CALayer *head = [art valueForKey:@"head"];
     [art animateTraining:NO reduced:NO];
@@ -258,6 +338,8 @@ int main(int argc, char **argv) {
         VerifyIdle(a, t);
         VerifyCadence(a, t + 2);
         VerifyLanding(a, t + 12);
+        VerifySleep(a, t + 32);
+        t = Number(a, @"now");
         for (int i = 0; i < 3; i++)
             for (int left = 0; left < 2; left++) {
                 double scale = (double[]){.36, .5, .68}[i];

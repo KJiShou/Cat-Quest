@@ -3,6 +3,7 @@
 #import <CoreText/CoreText.h>
 
 static const uint8_t HitAlpha = 16;
+static double SleepDelay(BOOL resting) { return resting ? 45 : 300; }
 
 // The previous reaction may still be unwinding when the next one starts.
 // Keep its side, ear or paw choice until that same gesture plays again.
@@ -154,7 +155,7 @@ static CAShapeLayer *Spark(CALayer *parent) {
     NSMutableArray<CALayer *> *_sprites;
     CALayer *_island, *_spark, *_acorn, *_torso, *_head, *_root, *_sword, *_shadow, *_targetShade;
     CALayer *_tail, *_ears[2], *_eyes[2], *_pupils[2], *_legs[2], *_arms[2], *_mask, *_mouth, *_ribbon, *_grip;
-    CAShapeLayer *_heart, *_lids[2], *_tongue;
+    CAShapeLayer *_heart, *_lids[2], *_apertures[2], *_tongue;
     double _lastFrame, _gaze, _turnTime, _nap, _meditation;
     CGPoint _pointer, _focus;
     double _carry, _carrySpeed, _sway, _swaySpeed, _travel, _dropWeight;
@@ -164,9 +165,9 @@ static CAShapeLayer *Spark(CALayer *parent) {
     BOOL _returning;
     double _lastSit, _fromSit;
     Gesture _rub, _groom, _stretch, _polish, _adjust, _roll, _greeting, _bow;
-    Gesture _poke, _glance, _look, _startle, _wake, _yawn, _impact;
+    Gesture _poke, _glance, _look, _startle, _wake, _yawn, _heavyLids, _impact;
     int _lastLife, _lastGroup;
-    BOOL _wasResting, _wasSleeping;
+    BOOL _wasResting, _wasSleeping, _pawsTucked;
     CGRect _baseSpan;
     double _lastGrumpy, _rubStart, _lifeStart, _waveStart, _tapStart, _lastGaze, _nextBlink;
     double _blade, _fromBlade, _sheathe, _restBlend;
@@ -284,6 +285,74 @@ static double Wave(double t, double a, double b) { return sin(M_PI * Ramp(t, a, 
 static double Pulse(double t, double start, double peak, double end) {
     return Ramp(t, start, peak) * (1 - Ramp(t, peak, end));
 }
+static double Mix(double a, double b, double amount) { return a + amount * (b - a); }
+
+// A paw and the chin must arrive at the same spot on the grass regardless
+// of how far the torso turns. Resolve the contact in island coordinates,
+// then move the joint around that contact in its parent's coordinate system.
+static void Plant(CALayer *part, CALayer *root, CGPoint point, CGPoint start, CGPoint end, double arc,
+                  double direction, double oldLean, double lean, double w) {
+    CGPoint contact = CGPointMake(Mix(start.x, end.x, w), Mix(start.y, end.y, w) + arc * 4 * w * (1 - w));
+    CGPoint local = [part.superlayer convertPoint:contact fromLayer:root];
+    double angle = Mix(atan2(part.affineTransform.b, part.affineTransform.a) + oldLean, direction, w) - lean;
+    double x = point.x - part.anchorPoint.x * part.bounds.size.width;
+    double y = point.y - part.anchorPoint.y * part.bounds.size.height;
+    Pose(part, local.x - x * cos(angle) + y * sin(angle), local.y - x * sin(angle) - y * cos(angle), angle, 1, 1);
+}
+
+- (void)settle:(double)progress breath:(double)breath lean:(double)standing {
+    CGPoint near = CGPointMake(42, 45), far = CGPointMake(92, 32);
+    CGPoint nearStart = [_root convertPoint:near fromLayer:_arms[0]];
+    CGPoint farStart = [_root convertPoint:far fromLayer:_arms[1]];
+    CGPoint headStart = [_root convertPoint:CGPointZero fromLayer:_head];
+
+    // Tuck the rear legs and lay the forepaws down before the cheek.
+    double flank = Ramp(progress, .22, .86);
+    double chin = Ramp(progress, .20, .91);
+    for (int i = 0; i < 2; i++) {
+        CALayer *foot = _legs[i];
+        double tuck = i ? Ramp(progress, .42, .72) : Ramp(progress, .10, .42);
+        double height = Mix(foot.affineTransform.d, .62, flank);
+        double lift = 4 * tuck * (1 - tuck);
+        Pose(foot, Mix(foot.position.x, i ? -70 : -119, tuck), 43 * height + 11 * lift, Rad(7) * lift, 1, height);
+    }
+    double turn = Mix(standing, Rad(-10), flank);
+    CGPoint middle = [_root convertPoint:CGPointMake(0, 144) fromLayer:_torso];
+    double x = Mix(middle.x, -66, Ramp(progress, .25, .87));
+    double y = Mix(middle.y, 99 + 3.7 * breath, flank);
+    Pose(_torso, x + 144 * sin(turn), y - 144 * cos(turn), turn, 1, 1);
+    Plant(_arms[0], _root, near, nearStart, CGPointMake(24, 40), 25, Rad(62), standing, turn,
+          Ramp(progress, .07, .64));
+    Plant(_arms[1], _root, far, farStart, CGPointMake(111, 32), 10, Rad(6), standing, turn, Ramp(progress, 0, .55));
+    Plant(_head, _root, CGPointZero, headStart, CGPointMake(20, 149 + 1.3 * breath), -12, Rad(-6), standing, turn,
+          chin);
+    double trail = Ramp(progress, .17, .92);
+    double angle = atan2(_tail.affineTransform.b, _tail.affineTransform.a);
+    Pose(_tail, Mix(_tail.position.x, -124, trail), Mix(_tail.position.y, 53, trail),
+         Mix(angle, .25 + .018 * sin(2 * M_PI * _cycle), trail), 1, 1);
+}
+
+// For a slow blink, slide the lids over the original pupil rather than
+// flattening it. At full closure keep only the curved eyelid stroke.
+static void CloseEye(CALayer *eye, CAShapeLayer *aperture, double closed) {
+    if (closed <= 0 || closed >= 1) {
+        if (eye.mask) eye.mask = nil;
+        return;
+    }
+    double width = eye.bounds.size.width;
+    double middle = CGRectGetMidY(eye.bounds) - 15 * closed;
+    double gap = 52 * (1 - closed);
+    double bend = 19 * closed;
+    CGMutablePathRef window = CGPathCreateMutable();
+    CGPathMoveToPoint(window, NULL, 0, middle + bend + gap);
+    CGPathAddQuadCurveToPoint(window, NULL, width / 2, middle - bend + gap, width, middle + bend + gap);
+    CGPathAddLineToPoint(window, NULL, width, middle + bend - gap);
+    CGPathAddQuadCurveToPoint(window, NULL, width / 2, middle - bend - gap, 0, middle + bend - gap);
+    CGPathCloseSubpath(window);
+    aperture.path = window;
+    CGPathRelease(window);
+    if (!eye.mask) eye.mask = aperture;
+}
 
 - (CALayer *)part:(NSString *)name on:(CALayer *)parent width:(double)w height:(double)h {
     CALayer *l = Sprite(parent, CGRectMake(0, 0, w, h));
@@ -341,6 +410,9 @@ static double Pulse(double t, double start, double peak, double end) {
     for (int i = 0; i < 2; i++) {
         _eyes[i] = [self part:i ? @"eye_l" : @"eye_r" on:_head width:i ? 69 : 104 height:95];
         _pupils[i] = [self part:i ? @"pupil_l" : @"pupil_r" on:_eyes[i] width:i ? 29 : 34 height:52];
+        _apertures[i] = [CAShapeLayer layer];
+        _apertures[i].frame = _eyes[i].bounds;
+        _apertures[i].contentsScale = 2;
     }
     // Painted eyelids follow the face, independent of the attack clock.
     for (int i = 0; i < 2; i++) {
@@ -483,16 +555,15 @@ static double Pulse(double t, double start, double peak, double end) {
     }
     _clicks = fresh ? 1 : _clicks + 1;
     _lastTap = _now;
-    BOOL sleeping = _now - _lastTouch > (_resting ? 45 : 300);
     _lastTouch = _now;
     if (_training) {
         if (_now - _effect >= 3) {
             _effect = _now;
             _lastChoice[ReactTap] ^= 1;
         }
-    } else if (sleeping)
+    } else if (_wasSleeping) {
         [self play:@"wake" duration:1.4 choice:ReactWake];
-    else if (_clicks == 3 && _now - _lastGrumpy > 15) {
+    } else if (_clicks == 3 && _now - _lastGrumpy > 15) {
         _lastGrumpy = _now;
         [self play:@"grumpy" duration:1 choice:ReactGrumpy];
     } else if (fresh)
@@ -511,8 +582,7 @@ static double Pulse(double t, double start, double peak, double end) {
     double dt = fmin(.1, fmax(0, t - _lastFrame));
     // Integrate speed, not phase. Falling asleep slows the same breath
     // rather than jumping to an unrelated point of another animation.
-    double quiet = fmax(_nap, _lastSit);
-    double rate = (1 - .68 * quiet - .14 * _restBlend) / _period;
+    double rate = Mix(1 - .68 * _lastSit - .14 * _restBlend, .26, _nap) / _period;
     if (!_reduced) _cycle += fmax(0, t - (_lastFrame > 0 ? _lastFrame : _born)) * rate;
     _now = t;
     _lastFrame = t;
@@ -563,13 +633,23 @@ static double Pulse(double t, double start, double peak, double end) {
         _focus.x += (_pointer.x - _focus.x) * -expm1(-dt * 17);
         _focus.y += (_pointer.y - _focus.y) * -expm1(-dt * 17);
     }
-    BOOL sleeping = !_training && !_dragging && t - _lastTouch > (_resting ? 45 : 300);
-
+    double untilNap = _lastTouch + SleepDelay(_resting) - t;
+    BOOL sleeping = !_training && !_dragging && untilNap <= 0;
+    if (_wasSleeping && !sleeping) {
+        // Discard autonomous actions that came due while curled up.
+        _small = t + 20;
+        _life = t + 75;
+    }
     _wasSleeping = sleeping;
-    double riseRate = _training || _dragging ? 2.8 : 1.42;
-    _nap = fmax(0, fmin(1, _nap + dt * (sleeping ? .8 : -riseRate)));
+    double riseRate = _training ? 2.8 : _dragging ? 2.1 : .89;
+    if (_reduced)
+        _nap = sleeping ? 1 : 0;
+    else if (sleeping)
+        _nap = fmin(1, _nap + .55 * fmin(dt, -untilNap));
+    else
+        _nap = fmax(0, _nap - dt * riseRate);
     if (t >= _until) _move = nil;
-    if (!_training && !_move && !_dragging && !_reduced && !sleeping) {
+    if (!_training && !_move && !_dragging && !_reduced && untilNap > 7 && !_nap) {
         if (!_awake) {
             _awake = YES;
             if (_greet && t - _born < 2) [self play:@"hello" duration:1.6 choice:ReactHello];
@@ -650,7 +730,8 @@ static double Pulse(double t, double start, double peak, double end) {
     sit += _fromSit * (1 - transition);
     _lastSit = sit;
     double u = _until - t, idle = t - _lastTouch;
-    double sleeping = _reduced ? 0 : Ramp(_nap, 0, 1);
+    double nap = _nap;
+    double sleeping = Ramp(nap, 0, 1);
     NSString *m = _wasSleeping ? nil : _move;
     double pet = [m isEqual:@"pet"] ? Ramp(1.2 - u, 0, .18) * Ramp(u, 0, .46) : 0;
     double poke = [m isEqual:@"poke"] ? Pulse(1.2 - u, 0, .13, .63) - .2 * Pulse(1.2 - u, .54, .72, 1.18) : 0;
@@ -667,12 +748,14 @@ static double Pulse(double t, double start, double peak, double end) {
     double land = [m isEqual:@"land"]
                       ? _dropWeight * (.76 * Pulse(.5 - u, 0, .103, .31) - .13 * Pulse(.5 - u, .26, .35, .50))
                       : 0;
-    double wake = [m isEqual:@"wake"] ? Wave(u, 0, 1.4) : 0;
+    double wake = [m isEqual:@"wake"] ? Pulse(1.4 - u, .02, .31, 1.32) : 0;
     double look = [m isEqual:@"look"] ? Ramp(1.8 - u, .11, .5) * Ramp(u, .1, .62) : 0;
     double glance = [m isEqual:@"look"] && !_reduced ? Ramp(1.8 - u, 0, .15) * Ramp(u, .44, .6) : 0;
     double tap = _training ? Pulse(t - _effect, 0, .15, .65) : 0;
     double attention = _gaze * (1 - sleeping) * (1 - sit) * (1 - .68 * ready);
-    double yawn = !_training ? Wave(idle, _resting ? 42 : 297, _resting ? 45 : 300) : 0;
+    double bedtime = idle - SleepDelay(_resting);
+    double yawn = !_training ? Pulse(bedtime, -2.85, -1.61, -.42) : 0;
+    double sleepyEyes = !_training ? Ramp(bedtime, -2.3, -.45) : 0;
     if (!_reduced && _rank >= 3 && _resting && idle >= 16 && idle < 20) stretch = Wave(idle, 16, 20);
     double roll = _rank >= 3 && _resting && stretch > 0 ? stretch : 0;
     pet = Release(&_rub, pet, t, .17);
@@ -690,6 +773,7 @@ static double Pulse(double t, double start, double peak, double end) {
     glance = Release(&_glance, glance, t, .13);
     wake = Release(&_wake, wake, t, .22);
     yawn = Release(&_yawn, yawn, t, .23);
+    sleepyEyes = Release(&_heavyLids, sleepyEyes, t, .32);
     land = Release(&_impact, land, t, .19);
     double rest = _reduced ? (_resting ? 1 : 0) : fmax(sit, _restBlend * (1 - bow));
     double breath = _reduced ? 0 : cos(2 * M_PI * _cycle);
@@ -700,15 +784,16 @@ static double Pulse(double t, double start, double peak, double end) {
         .14 * pet * (_lastChoice[ReactPet] ? 1 : -1) - .12 * poke - .12 * look + .14 * stretch - .18 * groom;
     double nod = (_rank >= 4 ? .36 : .18) * bow;
     double blink = Pulse(t, _nextBlink, _nextBlink + .065, _nextBlink + .189) * (1 - power);
-    double closed = fmax(fmax(sit, pet), fmax(blink, fmax(yawn, groom)));
+    double closed = fmax(fmax(sit, pet), fmax(blink, groom));
     closed = fmax(closed, .29 * angry);
-    closed = fmax(closed, fmax(sleeping, Ramp(roll, .53, .91)));
-    if (!sleeping)
-        tilt += _lastChoice[ReactWake] * wake * .24 + _lastChoice[ReactGrumpy] * angry * .16 +
-                _lastChoice[ReactLand] * land * .11;
+    // Let the slow blink open only partway before the chin reaches the paws.
+    double drowsy = Mix(.72 * sleepyEyes, 1, yawn);
+    drowsy = Mix(drowsy, 1 - .55 * wake, Ramp(nap, .18, .65));
+    closed = fmax(closed, fmax(drowsy, Ramp(roll, .53, .91)));
+    tilt += _lastChoice[ReactGrumpy] * angry * .16 + _lastChoice[ReactLand] * land * .11;
     if (_reduced) {
         yawn = nuzzle = groom = stretch = band = clean = poke = angry = pet = greet = bow = wake = land = look = 0;
-        shift = tilt = nod = roll = crouch = 0;
+        shift = tilt = nod = roll = crouch = sleepyEyes = 0;
         closed = _wasSleeping || m || tap ? 1 : 0;
         attention = 0;
     }
@@ -723,7 +808,7 @@ static double Pulse(double t, double start, double peak, double end) {
     // sets its size even when the legs tuck at different moments.
     double air = fmin(1, fmax(0, (fmin(pose.backFoot.y, pose.frontFoot.y) - 43 + extra) / 152));
     double shade = 1 - .32 * air;
-    Pose(_shadow, CQFeet.x, CQFeet.y, 0, shade, shade);
+    Pose(_shadow, CQFeet.x, CQFeet.y, 0, shade + .84 * sleeping, shade + .32 * sleeping);
     _shadow.opacity = 1 - .63 * air;
     // Pivot onto the leading paw, then let the hip and cheek settle onto
     // the turf. Limbs fold in as weight transfers off the rear foot.
@@ -733,90 +818,99 @@ static double Pulse(double t, double start, double peak, double end) {
     double bend = 1 - .15 * crouch;
     for (int i = 0; i < 2; i++) {
         Joint foot = i ? pose.frontFoot : pose.backFoot;
-        Pose(_legs[i], foot.x - sleeping * 70, foot.y * bend, Rad(foot.degrees), 1, bend);
-        _legs[i].opacity = 1 - sleeping;
+        Pose(_legs[i], foot.x, foot.y * bend, Rad(foot.degrees), 1, bend);
     }
     // Solve the belt in island space. Convert the independently keyed head
     // back into local coordinates so taps and sleep still follow the torso.
-    double low = rest * 39 * (1 - sleeping) + crouch * 28 + sleeping * 57 - 17 * stretch - 10 * greet;
+    double low = rest * 39 + crouch * 28 - 17 * stretch - 10 * greet;
     double body = Rad(pose.belt.degrees), face = Rad(pose.band.degrees);
-    double lean = body + .094 * sway - .12 * crouch - nod - sleeping * .94 - .12 * reach;
+    double lean = body + .094 * sway - .12 * crouch - nod - .12 * reach;
     double bx = pose.belt.x + 82 * sin(body), by = pose.belt.y - 82 * cos(body);
-    Pose(_torso, bx + shift - 112 * sleeping, by - low + sleeping * 87, lean, 1, 1 - .06 * sleeping);
+    Pose(_torso, bx + shift, by - low, lean, 1, 1);
     double wag = Rad(pose.tail) + .24 * sway - angry * (.44 + .26 * sin(15 * (1 - (t - _lastGrumpy)))) -
                  (_lastChoice[ReactTap] ? tap * .46 : 0) - poke * .35 - .22 * nuzzle * rub - .26 * reach;
     if (_reduced) wag = 0;
-    Pose(_tail, pose.belt.x - 90 + 40 * sleeping + shift * .44,
-         pose.belt.y - 9 - low * .35 + 22 * sleeping - 45 * sin(body),
-         wag * (1 - .78 * sleeping) - .24 * rest + .15 * sleeping, 1 + .14 * sleeping, 1);
+    Pose(_tail, pose.belt.x - 90 + shift * .44, pose.belt.y - 9 - low * .35 - 45 * sin(body), wag - .24 * rest, 1, 1);
     double dx = pose.band.x + 60 * sin(face) - bx, dy = pose.band.y - 60 * cos(face) - by;
     double hx = cos(body) * dx + sin(body) * dy, hy = cos(body) * dy - sin(body) * dx;
-    tilt += -.05 * sway + .073 * attention * _focus.y;
-    Pose(_head, hx + 48 * sleeping + 10 * curl + 5 * attention * _focus.x + 12 * nuzzle * rub - 8 * look,
-         hy - 76 * sleeping - 9 * pet + 21 * nuzzle * rub - 20 * poke - 14 * groom - 10 * lick - 8 * crouch -
-             6 * adjust,
-         face - body + tilt + sleeping * .68 + .12 * nuzzle * rub + .15 * yawn - .06 * lick, 1, 1);
-    double ribbon = Rad(pose.ribbon) + .21 * crouch - .18 * sway;
+    // A small inhale followed by a sleepy nod. Keep the mask anchored to the face.
+    tilt += -.05 * sway + .073 * attention * _focus.y + .085 * yawn - .06 * sleepyEyes;
+    hy += 5 * yawn - 7 * sleepyEyes;
+    Pose(_head, hx + 10 * curl + 5 * attention * _focus.x + 12 * nuzzle * rub - 8 * look,
+         hy - 9 * pet + 21 * nuzzle * rub - 20 * poke - 14 * groom - 10 * lick - 8 * crouch - 6 * adjust,
+         face - body + tilt + .12 * nuzzle * rub - .06 * lick, 1, 1);
+    double ribbon = Rad(pose.ribbon) + .21 * crouch - .18 * sway - .29 * sleeping;
     Pose(_ribbon, -139, 46, ribbon, 1, 1);
     Pose(_shortRibbon, -133, 33, ribbon * .82 - .065 * breath - .14 * pose.fold, 1, 1);
     double twitch = _reduced ? 0
                              : .27 * Pulse(fmod(t, 9), 0, .105, .43) + .24 * attention * _lastChoice[ReactHover] +
                                    .65 * angry + (!_lastChoice[ReactTap] ? tap * .36 : 0);
-    double fold = fmax(pose.fold, .43 * angry + .25 * pet + .24 * poke);
+    twitch = twitch * (1 - .88 * sleeping) + (_lastChoice[ReactWake] ? .28 : -.22) * wake;
+    double droop = .14 * yawn + .14 * sleepyEyes * (1 - sleeping) + .39 * sleeping * (1 - wake);
+    double fold = fmax(pose.fold, .43 * angry + .25 * pet + .24 * poke + droop);
     Pose(_ears[0], -71 - 6 * fold, 143 - 25 * fold, twitch + .24 * pet + .06 * fold, 1 + .17 * fold, 1 - .54 * fold);
     Pose(_ears[1], 87, 154 - 20 * fold, -.62 * twitch - .16 * pet, 1, 1 - .41 * fold);
+    BOOL tired = _reduced ? _wasSleeping : (drowsy > 0 || wake > 0);
     for (int i = 0; i < 2; i++) {
-        if (i == 1 && !_lastChoice[ReactWake]) closed = fmax(closed, wake);
-        double h = 1 - .94 * closed;
-        _lids[i].opacity = Ramp(closed, .53, .85);
-        Pose(_lids[i], i ? 127 : 8, -6, 0, i ? .7 : 1, sleeping > .4 ? -.75 : 1);
-        _eyes[i].opacity = 1 - Ramp(closed, .5, .83);
+        double h = tired ? 1 : 1 - .94 * closed;
+        CloseEye(_eyes[i], _apertures[i], tired ? closed : 0);
+        _lids[i].opacity = tired ? Ramp(closed, .89, .98) : Ramp(closed, .53, .85);
+        Pose(_lids[i], i ? 127 : 8, -6, 0, i ? .7 : 1, tired ? -.75 : 1);
+        _eyes[i].opacity = 1 - (tired ? Ramp(closed, .93, .99) : Ramp(closed, .5, .83));
         Pose(_eyes[i], i ? 128 : 8, -1, angry * (i ? -.21 : .21), 1, h);
         double pupil = 1 - .45 * fold;
         Pose(_pupils[i], (i ? 45 : 71) + attention * (9 * _focus.x - 4) - glance * 22 - 10 * angry,
              46 + attention * 10 * _focus.y - 3 * ready, 0, pupil, pupil);
     }
-    double open = fmax(yawn, fmax(_lastChoice[ReactWake] ? wake : 0, groom));
     _tongue.opacity = lick;
-    _mouth.opacity = open;
+    _mouth.opacity = groom;
     Pose(_tongue, 55, -58 - 19 * lick, -.2, 1, 1);
-    Pose(_mouth, 66, -51, 0, 1, 1 + wake + yawn);
-    Pose(_mask, 3, -54 - 59 * open, 0, 1, 1);
+    Pose(_mouth, 66, -51, 0, 1, 1);
+    Pose(_mask, 3, -54 - 59 * groom, 0, 1, 1);
     double paw = (_rank >= 4 ? bow * 1.03 : 0) + stretch * 1.54 + groom * 1.43 + lick * .13 + band * 1.93 -
                  .18 * adjust + clean * 1.42 + (_rank >= 2 ? greet * 1.76 + wave * .43 : 0);
     double lift = fmax(groom, band);
     double wipe = clean * (Pulse(lifeAge, .7, 1.32, 1.86) + Pulse(lifeAge, 1.9, 2.57, 3.12));
-    Pose(_arms[0], -87 + 41 * lift + clean * 129 + wipe * 18 + 119 * sleeping - 20 * adjust + 17 * reach,
-         153 + 43 * groom + 116 * band + clean * 26 + wipe * 48 + 41 * sleeping + 21 * greet + 22 * reach,
-         Rad(pose.paw) + 1.98 * sleeping + paw + (_lastChoice[ReactPoke] ? .54 : 0) * poke + land * .5 + groom * .69 +
-             band * 1.0 + wipe * .3 + .19 * sway,
+    Pose(_arms[0], -87 + 41 * lift + clean * 129 + wipe * 18 - 20 * adjust + 17 * reach,
+         153 + 43 * groom + 116 * band + clean * 26 + wipe * 48 + 21 * greet + 22 * reach,
+         Rad(pose.paw) + paw + (_lastChoice[ReactPoke] ? .54 : 0) * poke + land * .5 + groom * .69 + band * 1.0 +
+             wipe * .3 + .19 * sway,
          1, 1);
-    _sleepMark.opacity = sleeping;
-    Pose(_sleepMark, 706, 545 + breath * 12, .14, 1, 1);
+    _sleepMark.opacity = Ramp(nap, .75, 1) * (1 - wake) * (.83 + .13 * breath);
+    Pose(_sleepMark, 701, 498 + breath * 8, .14, 1, 1);
     _glint.opacity = clean * wipe;
     _glint.position = CGPointMake(83 + 29 * wipe, 146 + 61 * wipe);
     double affection = fmax(pet, tap);
     double drift = Ramp(_training ? t - _effect : rubTime, 0, _training ? .65 : 1.2);
     _heart.opacity = _reduced ? 0 : affection;
     Pose(_heart, 218 - 18 * drift, 638 + 85 * drift, -.22 + .12 * drift, .6 + .48 * affection, .6 + .48 * affection);
-    BOOL stow = _resting || [m isEqual:@"bow"] || fmax(fmax(rest, sleeping), fmax(fmax(stretch, groom), band)) > .08;
+    BOOL stow = _resting || [m isEqual:@"bow"] || (!_training && !_reduced && bedtime > -1.05) || nap > .08 ||
+                fmax(rest, fmax(fmax(stretch, groom), band)) > .08;
     double destination = stow ? 1 : 0;
     _sheathe = _reduced ? destination : _sheathe + fmax(-dt * 4, fmin(dt * 4, destination - _sheathe));
     _sword.opacity = _grip.opacity = 1 - Ramp(_sheathe, 0, 1);
     _sword.hidden = _grip.hidden = _sheathe >= 1;
     // The painted fist is 68 px forward and 48 px below its shoulder socket.
     // Rotate that same offset for both the grip and blade. Keep blade length fixed.
-    double arm =
-        Rad(pose.wrist) + land * .21 + .17 * sway + reach * .91 - .27 * crouch + clean * .14 + .68 * sleeping;
+    double arm = Rad(pose.wrist) + land * .21 + .17 * sway + reach * .91 - .27 * crouch + clean * .14;
     double draw = Ramp(pose.blade, 88, 166);
     double retract = Ramp(pose.band.x, 12, 84) * (1 - Ramp(pose.band.y, 311, 392));
-    double shoulder = 67 - 62 * draw - 60 * retract - 26 * clean - 62 * roll - 13 * curl - 55 * sleeping;
+    double shoulder = 67 - 62 * draw - 60 * retract - 26 * clean - 62 * roll - 13 * curl;
     double shoulderHeight = 148 + 27 * draw + 12 * retract;
     double x = shoulder + 68 * cos(arm) + 48 * sin(arm), y = shoulderHeight + 68 * sin(arm) - 48 * cos(arm);
     double a = Rad(pose.blade - 64) - body + clean * .29 - _sheathe * .85 + .05 * sway - .42 * crouch;
     Pose(_arms[1], shoulder, shoulderHeight, arm, 1, 1);
     Pose(_sword, x, y, a, 1, 1);
     Pose(_grip, x, y, a, 1, 1);
+    // Change depth while the paw is clear of the face in either direction.
+    if (_pawsTucked != (nap > .17)) {
+        _pawsTucked = nap > .17;
+        if (_pawsTucked)
+            [_torso insertSublayer:_arms[0] below:_head];
+        else
+            [_torso insertSublayer:_arms[0] above:_head];
+    }
+    if (nap > 0) [self settle:nap breath:breath lean:lean];
     [self slashLight:cut visible:active lift:extra];
     // The original acorn track shares the contact key at 0.45 seconds.
     _targetShade.hidden = _acorn.hidden = !target;
