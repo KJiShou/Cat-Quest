@@ -50,10 +50,16 @@ def check(base, head):
             continue
         if status.startswith(("R", "D")) and old not in after and old + ".meta" in after:
             problems.append("Asset removed without its metadata: " + old)
-        if path in after and path + ".meta" not in after:
-            problems.append("Missing metadata: " + path)
-        if path in after:
-            for parent in PurePosixPath(path).parents:
+        # Unity imports a native macOS package as one asset. Its signed
+        # Contents tree does not have per-file or per-directory sidecars.
+        package = next((str(parent) for parent in PurePosixPath(path).parents
+                        if parent.suffix.lower() == ".bundle"
+                        and str(parent) + "/Contents/Info.plist" in after), None)
+        if package or path in after:
+            asset = package or path
+            if asset + ".meta" not in after:
+                problems.append("Missing metadata: " + asset)
+            for parent in PurePosixPath(asset).parents:
                 if str(parent) in (".", "Assets") or str(parent) in existing_dirs:
                     break
                 if str(parent) + ".meta" not in after:

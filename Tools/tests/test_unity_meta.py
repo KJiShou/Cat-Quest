@@ -40,6 +40,29 @@ class AssetIdentity(unittest.TestCase):
         if expected:
             self.assertIn(expected, run.stderr)
 
+    def native_bundle(self):
+        contents = self.assets / "Pet.bundle" / "Contents"
+        (contents / "MacOS").mkdir(parents=True)
+        (contents / "Info.plist").write_text("plist")
+        (contents / "MacOS" / "Pet").write_text("native")
+        return self.assets / "Pet.bundle.meta"
+
+    def test_bundle_is_one_imported_asset(self):
+        self.native_bundle().write_text("guid: " + "2" * 32 + "\nfolderAsset: yes\nPluginImporter:\n")
+        self.check()
+        (self.assets / "Pet.bundle/Contents/MacOS/Pet").write_text("updated")
+        self.check()
+
+    def test_bundle_requires_outer_metadata(self):
+        self.native_bundle()
+        self.check("Missing metadata: Assets/Pet.bundle")
+
+    def test_regular_directory_with_bundle_suffix_is_checked(self):
+        folder = self.assets / "Other.bundle"
+        folder.mkdir()
+        (folder / "New.asset").touch()
+        self.check("Missing metadata: Assets/Other.bundle/New.asset")
+
     def test_rename(self):
         self.asset.rename(self.assets / "With space.asset")
         self.meta.rename(self.assets / "With space.asset.meta")
