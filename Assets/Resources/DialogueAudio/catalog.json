@@ -890,6 +890,15 @@
     },
     {
       "role": "mentor",
+      "text": "Turn on Pet Widget in the header. Drag your cat to move it, hover to see the timer, or right-click for Focus controls and size. Hiding your cat keeps Focus running.",
+      "spoken": "Turn on Pet Widget in the header. Drag your cat to move it, hover to see the timer, or right-click for Focus controls and size. Hiding your cat keeps Focus running.",
+      "clip": "DialogueAudio/mentor-73275e173f05bd231a2c",
+      "duration": 11.104395833333333,
+      "peak": 0.6454927921295166,
+      "sha256": "df48a88b37ed346874373dd4d9dc2f1f6357d90149ba5c417f89e835a198efc7"
+    },
+    {
+      "role": "mentor",
       "text": "On Windows, turn on Pet Widget in the header to keep the timer visible while you work in another app. You can pin, move or resize the window. Closing it keeps Focus running in Cat Quest.",
       "spoken": "On Windows, turn on Pet Widget in the header to keep the timer visible while you work in another app. You can pin, move or resize the window. Closing it keeps Focus running in Cat Quest.",
       "clip": "DialogueAudio/mentor-fe409db8e2dfae8d136e",
