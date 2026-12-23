@@ -800,6 +800,24 @@
     },
     {
       "role": "mentor",
+      "text": "Turn on Pet Widget in the header. Choose Desktop Pet or Training Window in Settings. Drag the cat to move it. Right-click for Focus controls. With the pet visible, closing the main window sends Cat Quest to the system tray.",
+      "spoken": "Turn on Pet Widget in the header. Choose Desktop Pet or Training Window in Settings. Drag the cat to move it. Right-click for Focus controls. With the pet visible, closing the main window sends Cat Quest to the system tray.",
+      "clip": "DialogueAudio/mentor-8220fe61e21a1a15b7de",
+      "duration": 15.647041666666667,
+      "peak": 0.6490899324417114,
+      "sha256": "e5566f66ed4457842faac6b9524648c8e77472669cabc810588e2c0ea4e0d3b5"
+    },
+    {
+      "role": "mentor",
+      "text": "Notification controls Focus and Rest reminders. Choose Desktop Pet or Training Window under Pet Widget Mode. Preload at startup opens the training window faster.",
+      "spoken": "Notification controls Focus and Rest reminders. Choose Desktop Pet or Training Window under Pet Widget Mode. Preload at startup opens the training window faster.",
+      "clip": "DialogueAudio/mentor-7a81da00cddb97df0261",
+      "duration": 11.185291666666666,
+      "peak": 0.6499640941619873,
+      "sha256": "cd0aeed5bc987e69a5197e72550e0fe5d165d91e5ccc4ec562dc83298c5d6d14"
+    },
+    {
+      "role": "mentor",
       "text": "Focus unlocks at Lv.2. Complete real tasks to grow your cat. Once open, I will walk you through the timer, one step at a time.",
       "spoken": "Focus unlocks at Lv.2. Complete real tasks to grow your cat. Once open, I will walk you through the timer, one step at a time.",
       "clip": "DialogueAudio/mentor-0450518325ba17749990",
@@ -899,12 +917,12 @@
     },
     {
       "role": "mentor",
-      "text": "On Windows, turn on Pet Widget in the header to keep the timer visible while you work in another app. You can pin, move or resize the window. Closing it keeps Focus running in Cat Quest.",
-      "spoken": "On Windows, turn on Pet Widget in the header to keep the timer visible while you work in another app. You can pin, move or resize the window. Closing it keeps Focus running in Cat Quest.",
-      "clip": "DialogueAudio/mentor-fe409db8e2dfae8d136e",
-      "duration": 12.425,
-      "peak": 0.643515408039093,
-      "sha256": "ac83b24a573621d458d38ac5e224d6f1f854c2855388e1a2477547dbe9fe2e8f"
+      "text": "On desktop, Pet Widget lets you keep track of Focus while working in another app.",
+      "spoken": "On desktop, Pet Widget lets you keep track of Focus while working in another app.",
+      "clip": "DialogueAudio/mentor-81dd5627715b5329fba5",
+      "duration": 5.572041666666666,
+      "peak": 0.6335400938987732,
+      "sha256": "69052c5176f3f69637c6a632ce8badabc9ba3c08fd4fdde950908df9e3be6e1a"
     },
     {
       "role": "mentor",
@@ -1124,12 +1142,12 @@
     },
     {
       "role": "mentor",
-      "text": "Notification controls Windows reminders when Focus or Rest finishes. Preload pet at startup gets the widget ready in the background on your next launch.",
-      "spoken": "Notification controls Windows reminders when Focus or Rest finishes. Preload pet at startup gets the widget ready in the background on your next launch.",
-      "clip": "DialogueAudio/mentor-26ee8a86694c128834b0",
-      "duration": 10.376458333333334,
-      "peak": 0.6400457620620728,
-      "sha256": "06db2a31a1757674e5594483e991e323c2571a89f4bd7ca887d3876697ce448c"
+      "text": "You can adjust music and sound effects here. Your preferences are saved as you change them.",
+      "spoken": "You can adjust music and sound effects here. Your preferences are saved as you change them.",
+      "clip": "DialogueAudio/mentor-50e474d4ef6a7da53c56",
+      "duration": 6.188229166666667,
+      "peak": 0.6479463577270508,
+      "sha256": "37080a75559eee0f3878a537ed2c081cf60eb3a3ceac0d0f75cbe1fc94b3368c"
     },
     {
       "role": "mentor",
