@@ -192,8 +192,16 @@ public sealed partial class SqlitePlayerRepository : IPlayerRepository
         catch { try { database.Execute("ROLLBACK"); } catch (SQLiteException) { } throw; }
         finally { transaction.Active = false; }
     });
-    sealed partial class Transaction : IPlayerTransaction
+    sealed partial class Transaction : IPlayerTransaction, IPetHistory
     {
+        public PetBond InitialBond()
+        {
+            Check();
+            var bond = new PetBond();
+            bond.Inherit(db.ExecuteScalar<long>("SELECT taskCount FROM cq_totals WHERE id=1"),
+                db.ExecuteScalar<double>("SELECT focusSeconds FROM cq_totals WHERE id=1"));
+            return bond;
+        }
         readonly SQLiteConnection db;
         readonly bool readOnly;
         internal readonly HashSet<PlayerRecordKind> Changed = new HashSet<PlayerRecordKind>();

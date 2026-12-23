@@ -20,6 +20,7 @@ public class PlayerData
         return copy;
     }
     public TutorialProgress tutorial;
+    public PetBond petBond;
     public string username;
     public int version = 6;
     public AppSettings settings;

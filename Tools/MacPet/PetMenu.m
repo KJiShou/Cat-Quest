@@ -63,7 +63,7 @@ static void Text(NSString *s, NSRect box, NSFont *font, NSColor *color) {
 @implementation CQPetMenu {
     NSString *_label, *_time;
     NSInteger _cursor;
-    BOOL _confirm;
+    BOOL _confirm, _profile;
 }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
@@ -105,9 +105,9 @@ static void Text(NSString *s, NSRect box, NSFont *font, NSColor *color) {
 - (void)showActions:(CQAction)action size:(int)size alwaysShowTimer:(BOOL)always confirm:(BOOL)confirm {
     self.subviews = @[];
     _cursor = -1;
-    _confirm = confirm;
+    _profile = NO; _confirm = confirm;
     _time = nil;
-    [self setFrameSize:NSMakeSize(214, confirm ? 138 : 193)];
+    [self setFrameSize:NSMakeSize(214, confirm ? 138 : 236)];
     if (confirm) {
         [self addButton:@"Keep focusing" action:CQDismiss rect:NSMakeRect(11,39,192,42) skin:_art.primary];
         [self addButton:@"End focus" action:CQEnd rect:NSMakeRect(11,84,192,42) skin:_art.danger];
@@ -123,11 +123,18 @@ static void Text(NSString *s, NSRect box, NSFont *font, NSColor *color) {
                    skin:always ? _art.secondary : _art.selected];
         [self addButton:@"Always" action:CQTimerAlways rect:NSMakeRect(138,98,64,38)
                    skin:always ? _art.selected : _art.secondary];
-        [self addButton:@"Hide pet" action:CQHide rect:NSMakeRect(11,142,192,40) skin:_art.secondary];
+        [self addButton:@"Pet profile" action:CQProfile rect:NSMakeRect(11,142,192,40) skin:_art.secondary];
+        [self addButton:@"Hide pet" action:CQHide rect:NSMakeRect(11,185,192,40) skin:_art.secondary];
     }
     self.needsDisplay = YES;
 }
 
+- (void)showProfile {
+    self.subviews=@[]; _profile=YES; _cursor=-1; _time=nil;
+    [self setFrameSize:NSMakeSize(214,236)];
+    [self addButton:@"Back" action:CQBack rect:NSMakeRect(11,185,192,40) skin:_art.primary];
+    self.needsDisplay=YES;
+}
 - (void)pressed:(NSButton *)sender { if (sender.enabled) self.choose((CQAction)sender.tag); }
 
 - (void)keyDown:(NSEvent *)event {
@@ -164,6 +171,25 @@ static void Text(NSString *s, NSRect box, NSFont *font, NSColor *color) {
         CGFloat w = ceil([_label sizeWithAttributes:@{NSFontAttributeName:[_art font:15 bold:NO]}].width);
         Text(_label, NSMakeRect(28,0,w,36), [_art font:15 bold:NO], Ink());
         Text(_time, NSMakeRect(36+w,0,self.bounds.size.width-50-w,36), [_art font:17 bold:YES], Ink());
+    } else if (_profile) {
+        int r=_art.rank;
+        NSArray *titles=@[@"Just met",@"Familiar",@"Close",@"Trusted",@"Best friends"];
+        NSArray *perks=@[@"Head pats",@"Nuzzles",@"Paw greetings",@"Belly rolls",@"Victory salute"];
+        Text(@"PET BOND", NSMakeRect(0,10,214,20), [_art font:12 bold:YES], [NSColor colorWithSRGBRed:.0 green:.51 blue:.60 alpha:1]);
+        Text(titles[r], NSMakeRect(0,29,214,33), [_art font:22 bold:YES], Ink());
+        for(int i=0;i<5;i++){
+            NSColor *color=i<=r?Ink():[NSColor colorWithSRGBRed:.36 green:.43 blue:.56 alpha:1];
+            NSRect dot=NSMakeRect(24,70+23*i,10,10);
+            NSBezierPath *circle=[NSBezierPath bezierPathWithOvalInRect:dot];
+            if(i<=r){
+                [[NSColor colorWithSRGBRed:.00 green:.69 blue:.81 alpha:1] setFill];
+                [circle fill];
+            }else{
+                [NSColor.lightGrayColor setStroke]; circle.lineWidth=1.5;[circle stroke];
+            }
+            NSString *name=i==r+1?[@"Next: " stringByAppendingString:perks[i]]:perks[i];
+            Text(name,NSMakeRect(38,63+23*i,163,23),[_art font:14 bold:i<=r],color);
+        }
     } else if (_confirm) {
         Text(@"End focus?", NSMakeRect(0,6,214,32), [_art font:18 bold:YES], Ink());
     } else {

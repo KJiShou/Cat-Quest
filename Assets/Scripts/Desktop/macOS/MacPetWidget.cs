@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using UnityEngine;
 
 // Unity owns time, session identity, preferences and settlement. AppKit sees
-// only the currently available action, formatted clock and display preferences.
+// the current action, clock, rank and presentation settings.
 internal sealed class MacPetWidget
 {
     public bool IsOpen { get; private set; }
@@ -24,14 +24,27 @@ internal sealed class MacPetWidget
     // Matches CQAction in Tools/MacPet/PetMenu.h.
     enum Action { Busy, Start, End, Rest, Retry, Hide }
     const string Library = "CatQuestMacPet";
-    [DllImport(Library)] static extern int CQPetOpenV3(ref Placement placement);
-    [DllImport(Library)] static extern Action CQPetTick(Action action, int revision, int reduced,
-        string time, string label, ref Placement placement);
+    [DllImport(Library)] static extern int CQPetOpenV4(ref Placement placement);
+    [DllImport(Library)] static extern Action CQPetTickV4(Action action, int revision, int reduced,
+        string time, string label, ref Placement placement, int rank, int completed,
+        double elapsed, int goal, int greet, out int touch);
+    readonly string touchPrefix = Guid.NewGuid().ToString("N");
+    int touchIndex;
+    bool firstPoll;
+    string celebrated;
+    static async void RecordTouch(SqlitePlayerService service, string id)
+    {
+        try {
+            var result = await service.PetTouchAsync(id);
+            if (!result.Succeeded) Debug.LogWarning("Pet bond could not be saved.");
+        } catch (Exception ex) { Debug.LogException(ex); }
+    }
     [DllImport(Library)] static extern void CQPetClose(ref Placement placement);
 
     [Serializable] sealed class Preferences
     {
         public bool enabled;
+        public string lastGreeting;
         public Placement placement = new Placement { size = 1 };
     }
 
@@ -80,16 +93,16 @@ internal sealed class MacPetWidget
         if (IsOpen) return true;
         try
         {
-            IsOpen = CQPetOpenV3(ref preferences.placement) != 0;
+            IsOpen = CQPetOpenV4(ref preferences.placement) != 0;
             if (!IsOpen) { error = "Could not load the Mac Pet Widget artwork."; return false; }
-            // Core Animation plays independently. An uncapped Unity host would
+            // An uncapped Unity host would
             // otherwise poll the pet over a thousand times/sec even at rest.
             if (!Application.isEditor && QualitySettings.vSyncCount == 0 && Application.targetFrameRate == -1)
             {
                 SetFrameRate(Application.isFocused);
                 Application.focusChanged += SetFrameRate;
             }
-            lastSecond = -1;
+            lastSecond = -1; firstPoll = true;
             Save(true);
             return true;
         }
@@ -142,14 +155,27 @@ internal sealed class MacPetWidget
         }
         int second = FocusController.DisplaySecond(focus.DisplaySeconds, focus.CountsUp);
         string label = action == Action.Rest ? "Rest" : action == Action.Retry ? "Retry save"
-            : action == Action.Busy ? "Saving" : focus.CountsUp ? "Stopwatch" : "Focus";
+            : action == Action.Busy ? "Saving" : action == Action.Start ? "Ready" : focus.CountsUp ? "Stopwatch" : "Focus";
         bool changed = second != lastSecond || label != lastLabel;
         lastSecond = second;
         lastLabel = label;
         Placement prior = preferences.placement;
-        Action selected = CQPetTick(action, revision, UiMotion.Reduced ? 1 : 0,
+        var service = GameDataManager.Instance?.Service;
+        bool completed = focus.LastResult?.status == FocusSessionStatus.Completed &&
+            (focus.Phase == FocusPhase.Finished || focus.Phase == FocusPhase.Resting) &&
+            !focus.OperationPending && celebrated != focus.LastResult.id;
+        if (completed) celebrated = focus.LastResult.id;
+        string today = firstPoll ? TaskService.DateKey(DateTime.Now) : null;
+        bool greet = firstPoll && action == Action.Start && preferences.lastGreeting != today;
+        if (greet) { preferences.lastGreeting = today; Save(true); }
+        Action selected = CQPetTickV4(action, revision, UiMotion.Reduced ? 1 : 0,
             changed ? FocusController.FormatTime(second, focus.CountsUp) : null,
-            changed ? label : null, ref preferences.placement);
+            changed ? label : null, ref preferences.placement,
+            service?.Bond.Rank ?? 0, completed && !firstPoll ? 1 : 0,
+            focus.ElapsedSeconds, focus.FocusSeconds, greet ? 1 : 0, out int touch);
+        firstPoll = false;
+        if (touch != 0 && service != null && service.IsReady)
+            RecordTouch(service, touchPrefix + "-" + (++touchIndex));
         Placement current = preferences.placement;
         if (prior.alwaysShowTimer != current.alwaysShowTimer || prior.size != current.size
             || prior.screen != current.screen || prior.x != current.x || prior.y != current.y)

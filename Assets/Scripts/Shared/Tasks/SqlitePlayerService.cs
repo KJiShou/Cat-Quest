@@ -171,6 +171,9 @@ public sealed partial class SqlitePlayerService
         bool receiptsChanged = tasksChanged || Has(PlayerRecordKind.History);
         var result = await repository.ReadAsync(tx => {
             var p = tx.Read<PlayerData>(PlayerRecordKind.Profile, "profile");
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+            if (!CloudEnabled) LoadBond(p, tx);
+#endif
             p.settings = tx.Read<AppSettings>(PlayerRecordKind.Settings, "settings");
             p.account = tx.Read<AccountPreferences>(PlayerRecordKind.Account, "account");
             p.tutorial = tx.Read<TutorialProgress>(PlayerRecordKind.Tutorial, "tutorial");

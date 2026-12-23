@@ -1,10 +1,50 @@
 #import "PetArt.h"
+#import "PetMotion.h"
 #import <CoreText/CoreText.h>
 
-// Overlapping grass tiles, as on the Focus stage. The lower tiles slide out
-// under the acorn without stretching the stones or moving the cat.
-static const CGFloat FoldedX = 432, ExtendedX = 993;
 static const uint8_t HitAlpha = 16;
+
+// The previous reaction may still be unwinding when the next one starts.
+// Keep its side, ear or paw choice until that same gesture plays again.
+typedef NS_ENUM(int, Reaction) {
+    ReactHover,
+    ReactWake,
+    ReactGrumpy,
+    ReactPet,
+    ReactPoke,
+    ReactLand,
+    ReactBow,
+    ReactTap,
+    ReactHello,
+    ReactLife,
+    ReactLook,
+    ReactionCount
+};
+
+typedef struct {
+    double last, releasedAt;
+} Gesture;
+
+// A drag or a new gesture can interrupt grooming, a head rub or a full roll.
+// Keep the authored timing while active, then let the old pose unwind.
+static double Release(Gesture *g, double weight, double now, double duration) {
+    if (fabs(weight) > .001) {
+        g->last = weight;
+        g->releasedAt = now;
+        return weight;
+    }
+    double x = fmin(1, fmax(0, (now - g->releasedAt) / duration));
+    return g->last * (1 - x * x * (3 - 2 * x));
+}
+
+// A critically damped response makes pickup and release continuous even
+// when a second drag begins before the paws have settled from the first.
+static double Follow(double value, double *speed, double destination, double rate, double dt) {
+    double offset = value - destination, drive = *speed + rate * offset;
+    double decay = exp(-rate * dt);
+    *speed = (*speed - rate * drive * dt) * decay;
+    return destination + (offset + drive * dt) * decay;
+}
 
 static NSFont *LoadFont(NSData *data) {
     CGDataProviderRef provider = CGDataProviderCreateWithCFData((__bridge CFDataRef)data);
@@ -21,19 +61,29 @@ static NSImage *Slice(NSData *data, CGFloat scale, NSEdgeInsets border, NSColor 
     if (!source) return nil;
     // Keep all nine-slice boundaries on integral points at both 1x and 2x.
     NSSize size = NSMakeSize(ceil(source.size.width / scale), ceil(source.size.height / scale));
-    NSImage *image = [NSImage imageWithSize:size flipped:NO drawingHandler:^BOOL(NSRect rect) {
-        [source drawInRect:rect fromRect:NSZeroRect operation:NSCompositingOperationSourceOver
-                  fraction:1 respectFlipped:YES hints:nil];
-        if (tint) {
-            [tint setFill];
-            NSRectFillUsingOperation(rect, NSCompositingOperationMultiply);
-            [source drawInRect:rect fromRect:NSZeroRect operation:NSCompositingOperationDestinationIn
-                      fraction:1 respectFlipped:YES hints:nil];
-        }
-        return YES;
-    }];
-    image.capInsets = NSEdgeInsetsMake(floor(border.top/scale), floor(border.left/scale),
-                                      floor(border.bottom/scale), floor(border.right/scale));
+    NSImage *image = [NSImage imageWithSize:size
+                                    flipped:NO
+                             drawingHandler:^BOOL(NSRect rect) {
+                                 [source drawInRect:rect
+                                           fromRect:NSZeroRect
+                                          operation:NSCompositingOperationSourceOver
+                                           fraction:1
+                                     respectFlipped:YES
+                                              hints:nil];
+                                 if (tint) {
+                                     [tint setFill];
+                                     NSRectFillUsingOperation(rect, NSCompositingOperationMultiply);
+                                     [source drawInRect:rect
+                                               fromRect:NSZeroRect
+                                              operation:NSCompositingOperationDestinationIn
+                                               fraction:1
+                                         respectFlipped:YES
+                                                  hints:nil];
+                                 }
+                                 return YES;
+                             }];
+    image.capInsets = NSEdgeInsetsMake(floor(border.top / scale), floor(border.left / scale),
+                                       floor(border.bottom / scale), floor(border.right / scale));
     image.resizingMode = NSImageResizingModeStretch;
     return image;
 }
@@ -45,8 +95,7 @@ static CALayer *Sprite(CALayer *parent, CGRect frame) {
     return layer;
 }
 
-// The two textures have different transparent margins. Measure the visible
-// grass once, using the same alpha threshold as pointer hit testing.
+// Ignore transparent margins when centering the menu over the island.
 static CGRect PaintedSpan(CALayer *tile, NSData *pixels) {
     CGImageRef image = (__bridge CGImageRef)tile.contents;
     size_t width = CGImageGetWidth(image), height = CGImageGetHeight(image);
@@ -55,21 +104,21 @@ static CGRect PaintedSpan(CALayer *tile, NSData *pixels) {
     for (size_t y = 0; y < height; ++y) {
         const uint8_t *row = bgra + y * width * 4;
         for (size_t x = 0; x < width; ++x) {
-            if (row[4*x+3] < HitAlpha) continue;
+            if (row[4 * x + 3] < HitAlpha) continue;
             left = MIN(left, x);
-            right = MAX(right, x+1);
+            right = MAX(right, x + 1);
         }
     }
     CGRect span = tile.frame;
     if (right > left) {
         CGFloat scale = span.size.width / width;
         span.origin.x += left * scale;
-        span.size.width = (right-left) * scale;
+        span.size.width = (right - left) * scale;
     }
     return span;
 }
 
-static CALayer *Spark(CALayer *parent) {
+static CAShapeLayer *Spark(CALayer *parent) {
     // Four tapered rays with a warm rim around a bright centre. A shape layer
     // keeps the small highlight readable against both the blade and the acorn.
     CAShapeLayer *light = [CAShapeLayer layer];
@@ -101,10 +150,34 @@ static CALayer *Spark(CALayer *parent) {
 @implementation CQPetArt {
     NSMutableArray *_frames;
     NSMutableArray<NSData *> *_pixels;
-    CAKeyframeAnimation *_idle, *_training, *_reaction;
-    CALayer *_cat, *_acorn, *_island, *_middle, *_wing, *_spark;
-    CGRect _baseSpan, _wingSpan;
-    CFTimeInterval _hitTime;
+    NSDictionary *_parts, *_reaction;
+    NSMutableArray<CALayer *> *_sprites;
+    CALayer *_island, *_spark, *_acorn, *_torso, *_head, *_root, *_sword, *_shadow, *_targetShade;
+    CALayer *_tail, *_ears[2], *_eyes[2], *_pupils[2], *_legs[2], *_arms[2], *_mask, *_mouth, *_ribbon, *_grip;
+    CAShapeLayer *_heart, *_lids[2], *_tongue;
+    double _lastFrame, _gaze, _turnTime, _nap, _meditation;
+    CGPoint _pointer, _focus;
+    double _carry, _carrySpeed, _sway, _swaySpeed, _travel, _dropWeight;
+    Stance _currentPose, _exitPose;
+    double _lift, _exitLift, _cycle, _period, _slashBegin, _slashEnd, _targetPeriod;
+    CALayer *_shortRibbon, *_swipe[4];
+    BOOL _returning;
+    double _lastSit, _fromSit;
+    Gesture _rub, _groom, _stretch, _polish, _adjust, _roll, _greeting, _bow;
+    Gesture _poke, _glance, _look, _startle, _wake, _yawn, _impact;
+    int _lastLife, _lastGroup;
+    BOOL _wasResting, _wasSleeping;
+    CGRect _baseSpan;
+    double _lastGrumpy, _rubStart, _lifeStart, _waveStart, _tapStart, _lastGaze, _nextBlink;
+    double _blade, _fromBlade, _sheathe, _restBlend;
+    BOOL _pendingBow;
+    CAShapeLayer *_glint;
+    CATextLayer *_sleepMark;
+    double _hitTime, _now, _start, _next, _life, _small, _lastTouch, _hoverAt, _effect, _lastTap, _special, _born;
+    int _group, _kind, _clicks, _lastChoice[ReactionCount];
+    BOOL _training, _reduced, _hover, _awake;
+    NSString *_move;
+    double _until;
     NSFont *_bold, *_regular;
 }
 
@@ -112,52 +185,51 @@ static CALayer *Spark(CALayer *parent) {
     if (!(self = [super init])) return nil;
     NSURL *url = [[NSBundle bundleForClass:self.class] URLForResource:@"Pet" withExtension:@"plist"];
     NSDictionary *pack = url ? [NSDictionary dictionaryWithContentsOfURL:url error:nil] : nil;
-    if (!pack[@"base"] || !pack[@"wing"] || !pack[@"Acorn"]) return nil;
+    if (!pack[@"base"] || !pack[@"Acorn"]) return nil;
     _frames = [NSMutableArray array];
     _pixels = [NSMutableArray array];
     for (NSDictionary *frame in pack[@"images"]) {
         if (![self addFrame:frame]) return nil;
     }
-    _idle = [self clip:pack[@"FocusIdle"]];
-    _training = [self clip:pack[@"FocusTrainingLoop"]];
-    _reaction = [self clip:pack[@"Acorn"]];
+    _parts = pack[@"parts"];
+    _reaction = pack[@"Acorn"];
     _hitTime = [pack[@"hitTime"] doubleValue];
-    NSUInteger base = [pack[@"base"] unsignedIntegerValue], wing = [pack[@"wing"] unsignedIntegerValue];
-    if (!_reaction || _reaction.duration != _training.duration || _hitTime <= 0 ||
-        _hitTime + .2 >= _training.duration || base >= _frames.count || wing >= _frames.count) return nil;
+    NSUInteger base = [pack[@"base"] unsignedIntegerValue];
+    _period = [pack[@"idlePeriod"] doubleValue];
+    _slashBegin = [pack[@"slashBegin"] doubleValue];
+    _slashEnd = [pack[@"slashEnd"] doubleValue];
+    _targetPeriod = [_reaction[@"idlePeriod"] doubleValue];
+    if (_period <= 0 || _targetPeriod <= 0 || _slashBegin <= 0 || _slashBegin >= _hitTime || _slashEnd <= _hitTime ||
+        _parts.count != 26 || !_reaction || base >= _frames.count || [_reaction[@"duration"] doubleValue] != 2.2 ||
+        _hitTime != .45 || ![_reaction[@"frames"] count] ||
+        [_reaction[@"times"] count] != [_reaction[@"frames"] count] + 1)
+        return nil;
+    for (NSNumber *index in [_parts.allValues arrayByAddingObjectsFromArray:_reaction[@"frames"]])
+        if (index.unsignedIntegerValue >= _frames.count) return nil;
     _stage = [CALayer layer];
     _stage.bounds = (CGRect){CGPointZero, CQCanvas};
-    _stage.anchorPoint = CGPointMake(CQFeet.x/CQCanvas.width, CQFeet.y/CQCanvas.height);
-    _middle = Sprite(_stage, CGRectMake(FoldedX-329, 6, 658, 286));
-    _middle.contents = _frames[base];
-    _middle.opacity = 0;
-    _wing = Sprite(_stage, CGRectMake(FoldedX-340, 24, 680, 296));
-    _wing.contents = _frames[wing];
-    _wing.opacity = 0;
+    _stage.anchorPoint = CGPointMake(CQFeet.x / CQCanvas.width, CQFeet.y / CQCanvas.height);
     _island = Sprite(_stage, CGRectMake(102, 20, 661, 276));
     _island.contents = _frames[base];
     _baseSpan = PaintedSpan(_island, _pixels[base]);
-    _wingSpan = PaintedSpan(_wing, _pixels[wing]);
+
     CAShapeLayer *shadow = [CAShapeLayer layer];
-    CGPathRef oval = CGPathCreateWithEllipseInRect(CGRectMake(CQFeet.x-116, CQFeet.y-15, 238, 34), NULL);
+    _shadow = shadow;
+    CGPathRef oval = CGPathCreateWithEllipseInRect(CGRectMake(-116, -15, 238, 34), NULL);
     shadow.path = oval;
     CGPathRelease(oval);
     shadow.fillColor = [NSColor colorWithWhite:0 alpha:.21].CGColor;
     [_stage addSublayer:shadow];
-    _acorn = Sprite(_stage, CGRectMake(880, 170, 372, 470));
-    _acorn.opacity = 0;
-    _cat = Sprite(_stage, CGRectMake(0, CQFeet.y-66, 1100, 800));
-    _spark = Spark(_stage);
+    [self buildRig];
     _bold = LoadFont(pack[@"Bold"]);
     _regular = LoadFont(pack[@"SemiBold"]);
-    _panel = Slice(pack[@"panel"], 4, NSEdgeInsetsMake(69,69,69,69), nil);
-    NSEdgeInsets button = NSEdgeInsetsMake(67,46,69,46);
+    _panel = Slice(pack[@"panel"], 4, NSEdgeInsetsMake(69, 69, 69, 69), nil);
+    NSEdgeInsets button = NSEdgeInsetsMake(67, 46, 69, 46);
     _primary = Slice(pack[@"primary"], 4, button, nil);
     _secondary = Slice(pack[@"secondary"], 4, button, [NSColor colorWithSRGBRed:.90 green:.94 blue:.99 alpha:1]);
     _danger = Slice(pack[@"secondary"], 4, button, [NSColor colorWithSRGBRed:1 green:.886 blue:.898 alpha:1]);
-    _selected = Slice(pack[@"selected"], 4, NSEdgeInsetsMake(32,37,76,37), nil);
-    if (!_idle || !_training || !_bold || !_regular || !_panel || !_primary || !_secondary || !_danger || !_selected)
-        return nil;
+    _selected = Slice(pack[@"selected"], 4, NSEdgeInsetsMake(32, 37, 76, 37), nil);
+    if (!_bold || !_regular || !_panel || !_primary || !_secondary || !_danger || !_selected) return nil;
     return self;
 }
 
@@ -165,11 +237,12 @@ static CALayer *Spark(CALayer *parent) {
     size_t width = [frame[@"width"] unsignedIntegerValue], height = [frame[@"height"] unsignedIntegerValue];
     if (!width || !height || width > 1024 || height > 1024) return NO;
     NSData *pixels = [frame[@"pixels"] decompressedDataUsingAlgorithm:NSDataCompressionAlgorithmLZFSE error:NULL];
-    if (pixels.length != width*height*4) return NO;
+    if (pixels.length != width * height * 4) return NO;
     CGDataProviderRef provider = CGDataProviderCreateWithCFData((__bridge CFDataRef)pixels);
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-    CGImageRef image = CGImageCreate(width, height, 8, 32, width*4, space,
-        kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little, provider, NULL, YES, kCGRenderingIntentDefault);
+    CGImageRef image = CGImageCreate(width, height, 8, 32, width * 4, space,
+                                     kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little, provider, NULL,
+                                     YES, kCGRenderingIntentDefault);
     CGDataProviderRelease(provider);
     CGColorSpaceRelease(space);
     if (!image) return NO;
@@ -180,23 +253,8 @@ static CALayer *Spark(CALayer *parent) {
 }
 
 - (NSFont *)font:(CGFloat)size bold:(BOOL)bold {
-    return (NSFont *)CFBridgingRelease(CTFontCreateCopyWithAttributes((__bridge CTFontRef)(bold ? _bold : _regular), size, NULL, NULL));
-}
-
-- (CAKeyframeAnimation *)clip:(NSDictionary *)data {
-    NSMutableArray *values = [NSMutableArray array];
-    for (NSNumber *index in data[@"frames"]) {
-        if (index.unsignedIntegerValue >= _frames.count) return nil;
-        [values addObject:_frames[index.unsignedIntegerValue]];
-    }
-    if (!values.count || [data[@"times"] count] != values.count+1) return nil;
-    CAKeyframeAnimation *clip = [CAKeyframeAnimation animationWithKeyPath:@"contents"];
-    clip.calculationMode = kCAAnimationDiscrete;
-    clip.values = values;
-    clip.keyTimes = data[@"times"];
-    clip.duration = [data[@"duration"] doubleValue];
-    clip.repeatCount = HUGE_VALF;
-    return clip;
+    return (NSFont *)CFBridgingRelease(
+        CTFontCreateCopyWithAttributes((__bridge CTFontRef)(bold ? _bold : _regular), size, NULL, NULL));
 }
 
 - (void)placeFeet:(NSPoint)feet scale:(CGFloat)scale facingLeft:(BOOL)left {
@@ -210,117 +268,580 @@ static CALayer *Spark(CALayer *parent) {
 // Follow the turf, not the moving sprites or the transparent part of the panel.
 // Converting through the stage also handles left-facing and resized islands.
 - (CGPoint)popupAnchor {
-    CALayer *wing = _wing.presentationLayer ?: _wing;
-    CGFloat extension = wing.position.x - FoldedX;
-    CGRect ground = _baseSpan;
-    if (wing.opacity > .1) ground = CGRectUnion(ground, CGRectOffset(_wingSpan, extension, 0));
-    CGFloat progress = extension / (ExtendedX - FoldedX);
-    CGFloat idleTop = CQFeet.y + 501;
-    CGFloat top = idleTop + progress * (CQCanvas.height - idleTop);
-    return [_stage convertPoint:CGPointMake(CGRectGetMidX(ground), top) toLayer:_stage.superlayer];
+    return [_stage convertPoint:CGPointMake(CGRectGetMidX(_baseSpan), 842) toLayer:_stage.superlayer];
 }
 
-// The training clips and the flash start in the same transaction and repeat
-// for exactly the same duration. No timer can drift away from the hit frame.
-- (void)flash {
-    CFTimeInterval duration = _training.duration;
-    NSArray *times = @[@0, @(_hitTime/duration), @((_hitTime+.035)/duration),
-                       @((_hitTime+.09)/duration), @((_hitTime+.19)/duration), @1];
-    CAKeyframeAnimation *pulse = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
-    pulse.values = @[@0, @0, @1, @1, @0, @0];
-    pulse.keyTimes = times;
-    pulse.duration = duration;
-    pulse.repeatCount = HUGE_VALF;
-    [_spark addAnimation:pulse forKey:@"flash"];
-    CAKeyframeAnimation *scale = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
-    scale.values = @[@.3, @.3, @1.12, @.96, @.5, @.3];
-    scale.keyTimes = times;
-    scale.duration = duration;
-    scale.repeatCount = HUGE_VALF;
-    [_spark addAnimation:scale forKey:@"rays"];
+// Local joints use bottom-left coordinates. Rotate around the actual socket.
+static void Pose(CALayer *l, double x, double y, double r, double sx, double sy) {
+    l.position = CGPointMake(x, y);
+    l.affineTransform = CGAffineTransformScale(CGAffineTransformMakeRotation(r), sx, sy);
+}
+static double Ramp(double t, double a, double b) {
+    double x = fmax(0, fmin(1, (t - a) / (b - a)));
+    return x * x * (3 - 2 * x);
+}
+static double Wave(double t, double a, double b) { return sin(M_PI * Ramp(t, a, b)); }
+static double Pulse(double t, double start, double peak, double end) {
+    return Ramp(t, start, peak) * (1 - Ramp(t, peak, end));
 }
 
-// Reverse from the actual position and opacity if the session changes mid-hop.
-static void Slide(CALayer *tile, CGFloat target, BOOL reduced) {
-    CALayer *shown = tile.presentationLayer ?: tile;
-    CGFloat x = shown.position.x;
-    float opacity = shown.opacity;
-    BOOL open = target != FoldedX;
-    [tile removeAllAnimations];
-    tile.position = CGPointMake(target, tile.position.y);
-    tile.opacity = open ? 1 : 0;
-    if (reduced || fabs(x-target) < .1) return;
-    CABasicAnimation *expand = [CABasicAnimation animationWithKeyPath:@"position.x"];
-    expand.fromValue = @(x);
-    expand.toValue = @(target);
-    expand.duration = .29;
-    expand.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-    [tile addAnimation:expand forKey:@"extend"];
-    CAKeyframeAnimation *reveal = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
-    reveal.values = @[@(opacity), @(open ? 1 : opacity), @(tile.opacity)];
-    reveal.keyTimes = @[@0, @(open ? .26 : .74), @1];
-    reveal.duration = expand.duration;
-    [tile addAnimation:reveal forKey:@"reveal"];
+- (CALayer *)part:(NSString *)name on:(CALayer *)parent width:(double)w height:(double)h {
+    CALayer *l = Sprite(parent, CGRectMake(0, 0, w, h));
+    l.contents = _frames [[_parts[name] unsignedIntegerValue]];
+    [_sprites addObject:l];
+    return l;
 }
-
+- (void)buildRig {
+    _sprites = [NSMutableArray array];
+    CAShapeLayer *shade = [CAShapeLayer layer];
+    CGPathRef oval = CGPathCreateWithEllipseInRect(CGRectMake(-62, -15, 124, 30), NULL);
+    shade.path = oval;
+    CGPathRelease(oval);
+    shade.fillColor = [NSColor colorWithWhite:0 alpha:.24].CGColor;
+    [_stage addSublayer:shade];
+    _targetShade = shade;
+    for (NSInteger i = 0; i < 4; i++) {
+        NSString *name = [NSString stringWithFormat:@"vfx/slash/slash_%ld", (long)i];
+        // Effects never intercept pointer events, even where the stroke is opaque.
+        _swipe[i] = Sprite(_stage, CGRectMake(0, 0, 300, 410));
+        _swipe[i].contents = _frames [[_parts[name] unsignedIntegerValue]];
+        _swipe[i].opacity = 0;
+    }
+    _acorn = Sprite(_stage, CGRectMake(0, 0, 214, 262));
+    _root = Sprite(_stage, CGRectZero);
+    _tail = [self part:@"tail" on:_root width:167 height:141];
+    _tail.anchorPoint = CGPointMake(.86, .35);
+    for (int i = 0; i < 2; i++)
+        _legs[i] = [self part:i ? @"leg_r_side" : @"leg_l_side" on:_root width:100 height:87];
+    _legs[1].name = @"Lead foot";
+    _torso = Sprite(_root, CGRectZero);
+    _arms[1] = [self part:@"arm_l" on:_torso width:126 height:103];
+    _arms[1].anchorPoint = CGPointMake(.18, .78);
+    // The sword is carried in the far hand. On the backswing it passes
+    // behind the hood, as in the game's ninja-slash frames 01–04.
+    _sword = [self part:@"weapon" on:_torso width:205 height:363];
+    _sword.anchorPoint = CGPointMake(.194, .132);
+    _grip = [self part:@"hand_holding" on:_torso width:59 height:86];
+    Pose([self part:@"hips" on:_torso width:190 height:37], -9, 66, 0, 1, 1);
+    Pose([self part:@"body" on:_torso width:207 height:146], -13, 144, 0, 1, 1);
+    _head = Sprite(_torso, CGRectZero);
+    _shortRibbon = [self part:@"band_tail_b" on:_head width:31 height:132];
+    _shortRibbon.anchorPoint = CGPointMake(.4, .97);
+    _ribbon = [self part:@"band_tail_a" on:_head width:66 height:150];
+    _ribbon.anchorPoint = CGPointMake(.85, .97);
+    _ears[1] = [self part:@"ear_l" on:_head width:127 height:98];
+    Pose([self part:@"head" on:_head width:304 height:239], 5, 25, 0, 1, 1);
+    // The source face contains an empty eye socket. Cover it under the eyelids.
+    CAShapeLayer *cheek = [CAShapeLayer layer];
+    CGPathRef patch = CGPathCreateWithEllipseInRect(CGRectMake(-45, -76, 163, 148), NULL);
+    cheek.path = patch;
+    CGPathRelease(patch);
+    cheek.fillColor = [NSColor colorWithSRGBRed:.90 green:.64 blue:.30 alpha:1].CGColor;
+    [_head addSublayer:cheek];
+    for (int i = 0; i < 2; i++) {
+        _eyes[i] = [self part:i ? @"eye_l" : @"eye_r" on:_head width:i ? 69 : 104 height:95];
+        _pupils[i] = [self part:i ? @"pupil_l" : @"pupil_r" on:_eyes[i] width:i ? 29 : 34 height:52];
+    }
+    // Painted eyelids follow the face, independent of the attack clock.
+    for (int i = 0; i < 2; i++) {
+        CAShapeLayer *lid = [CAShapeLayer layer];
+        CGMutablePathRef path = CGPathCreateMutable();
+        CGPathMoveToPoint(path, NULL, -37, 0);
+        CGPathAddQuadCurveToPoint(path, NULL, 0, 28, 37, 0);
+        lid.path = path;
+        CGPathRelease(path);
+        lid.strokeColor = [NSColor colorWithSRGBRed:.18 green:.08 blue:.06 alpha:1].CGColor;
+        lid.lineWidth = 10;
+        lid.lineCap = kCALineCapRound;
+        lid.fillColor = NULL;
+        [_head addSublayer:lid];
+        _lids[i] = lid;
+    }
+    _mouth = [self part:@"mouth" on:_head width:49 height:36];
+    _tongue = [CAShapeLayer layer];
+    CGPathRef tongue = CGPathCreateWithRoundedRect(CGRectMake(-12, -18, 24, 36), 12, 12, NULL);
+    _tongue.path = tongue;
+    CGPathRelease(tongue);
+    _tongue.fillColor = [NSColor colorWithSRGBRed:1 green:.49 blue:.51 alpha:1].CGColor;
+    [_head addSublayer:_tongue];
+    _mask = [self part:@"mask" on:_head width:327 height:113];
+    Pose([self part:@"hood" on:_head width:344 height:281], -2, 41, 0, 1, 1);
+    // The front ear sits over the hood but below the headband.
+    _ears[0] = [self part:@"ear_r" on:_head width:143 height:119];
+    Pose([self part:@"band" on:_head width:353 height:49], 0, 60, 0, 1, 1);
+    _arms[0] = [self part:@"arm_r" on:_torso width:109 height:151];
+    _arms[0].anchorPoint = CGPointMake(.71, .82);
+    // The glint travels along the blade only while cleaning it.
+    _glint = Spark(_sword);
+    _glint.transform = CATransform3DMakeScale(.33, .33, 1);
+    _sleepMark = [CATextLayer layer];
+    _sleepMark.string = @"Z z";
+    _sleepMark.fontSize = 38;
+    _sleepMark.alignmentMode = kCAAlignmentCenter;
+    _sleepMark.contentsScale = 2;
+    _sleepMark.bounds = CGRectMake(0, 0, 90, 52);
+    _sleepMark.foregroundColor = NSColor.whiteColor.CGColor;
+    _sleepMark.shadowColor = NSColor.blackColor.CGColor;
+    _sleepMark.shadowOpacity = .48;
+    _sleepMark.shadowRadius = 3;
+    _sleepMark.shadowOffset = CGSizeMake(0, -2);
+    [_stage addSublayer:_sleepMark];
+    _spark = Spark(_stage);
+    _heart = [CAShapeLayer layer];
+    CGMutablePathRef heart = CGPathCreateMutable();
+    CGPathMoveToPoint(heart, NULL, 0, -22);
+    CGPathAddCurveToPoint(heart, NULL, -53, 9, -18, 40, 0, 16);
+    CGPathAddCurveToPoint(heart, NULL, 18, 40, 53, 9, 0, -22);
+    _heart.path = heart;
+    CGPathRelease(heart);
+    _heart.fillColor = [NSColor colorWithSRGBRed:1 green:.29 blue:.42 alpha:1].CGColor;
+    _heart.strokeColor = NSColor.whiteColor.CGColor;
+    _heart.lineWidth = 4;
+    [_stage addSublayer:_heart];
+    _remaining = INFINITY;
+    for (int i = 0; i < ReactionCount; i++)
+        _lastChoice[i] = arc4random_uniform(2);
+    _now = CACurrentMediaTime();
+    _lastTouch = _born = _now;
+    _small = _now + 22;
+    _life = _now + 76;
+    _effect = _now - 100;
+    _lastTap = _now - 100;
+    _nextBlink = _now + 5;
+    _currentPose = IdlePose(0);
+}
 - (void)animateTraining:(BOOL)training reduced:(BOOL)reduced {
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    Slide(_wing, training ? ExtendedX : FoldedX, reduced);
-    Slide(_middle, training ? (FoldedX+ExtendedX)/2 : FoldedX, reduced);
-    float opacity = (_acorn.presentationLayer ?: _acorn).opacity;
-    [_cat removeAllAnimations];
-    [_acorn removeAllAnimations];
-    [_spark removeAllAnimations];
-    _acorn.opacity = training ? 1 : 0;
-    _acorn.contents = _reaction.values.firstObject;
-    CAKeyframeAnimation *clip = training ? _training : _idle;
-    _cat.contents = clip.values.firstObject;
-    if (!reduced) {
-        [_cat addAnimation:clip forKey:@"pose"];
-        if (training) {
-            [_acorn addAnimation:_reaction forKey:@"pose"];
-            [self flash];
+    _returning = _training && !training && !reduced;
+    _exitPose = _currentPose;
+    _exitLift = _lift;
+    _fromBlade = _blade;
+    _fromSit = _lastSit;
+    _pendingBow = NO;
+    _effect = _now - 100;
+    _training = training;
+    _reduced = reduced;
+    _next = 0;
+    _group = 0;
+    _move = nil;
+    _until = 0;
+    _lastTouch = _now;
+    _special = _now - 200;
+    _awake = NO;
+    _turnTime = _now;
+    _lastGroup = -1;
+    _small = _now + 20;
+    _life = _now + 75;
+}
+- (void)play:(NSString *)move duration:(double)d choice:(Reaction)i {
+    _lastChoice[i] = !_lastChoice[i];
+    if (i == ReactPet) _rubStart = _now;
+    // Preserve the accent clocks through the release of an interrupted gesture.
+    if (i == ReactLife) _lifeStart = _now;
+    if (i == ReactHello) _waveStart = _now;
+    _move = move;
+    _until = _now + d;
+}
+- (void)land {
+    if (_training) return;
+    _dropWeight = .35 + .65 * _carry;
+    [self play:@"land" duration:.5 choice:ReactLand];
+}
+- (void)celebrate {
+    if (_dragging)
+        _pendingBow = YES;
+    else
+        [self play:@"bow" duration:2 choice:ReactBow];
+}
+- (BOOL)hit:(NSPoint)point sprite:(CALayer *)l {
+    if (!l.contents || l.opacity < .1 || l.hidden || l.superlayer.opacity < .1) return NO;
+    CGPoint p = [l convertPoint:point fromLayer:_stage.superlayer];
+    if (!CGRectContainsPoint(l.bounds, p)) return NO;
+    NSUInteger i = [_frames indexOfObjectIdenticalTo:l.contents];
+    if (i == NSNotFound) return NO;
+    CGImageRef f = (__bridge CGImageRef)l.contents;
+    size_t w = CGImageGetWidth(f), h = CGImageGetHeight(f);
+    size_t x = MIN(w - 1, (size_t)(p.x * w / l.bounds.size.width));
+    size_t y = MIN(h - 1, (size_t)(p.y * h / l.bounds.size.height));
+    return ((const uint8_t *)_pixels[i].bytes)[4 * ((h - 1 - y) * w + x) + 3] >= HitAlpha;
+}
+- (int)region:(NSPoint)point {
+    for (CALayer *l in _sprites.reverseObjectEnumerator)
+        if ([self hit:point sprite:l]) return l.superlayer == _head || l.superlayer.superlayer == _head ? 2 : 1;
+    return 0;
+}
+- (BOOL)contains:(NSPoint)point {
+    if (!CGRectContainsPoint(_stage.bounds, [_stage convertPoint:point fromLayer:_stage.superlayer])) return NO;
+    return [self hit:point sprite:_island] || [self hit:point sprite:_acorn] || [self region:point] != 0;
+}
+- (BOOL)touch:(NSPoint)point {
+    int zone = [self region:point];
+    if (!zone) return NO;
+    BOOL fresh = _now - _lastTap >= 2;
+    if (_now - _tapStart >= 2) {
+        _clicks = 0;
+        _tapStart = _now;
+    }
+    _clicks = fresh ? 1 : _clicks + 1;
+    _lastTap = _now;
+    BOOL sleeping = _now - _lastTouch > (_resting ? 45 : 300);
+    _lastTouch = _now;
+    if (_training) {
+        if (_now - _effect >= 3) {
+            _effect = _now;
+            _lastChoice[ReactTap] ^= 1;
         }
-        if (opacity != _acorn.opacity) {
-            CAKeyframeAnimation *fade = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
-            fade.values = @[@(opacity), @(opacity), @(_acorn.opacity)];
-            fade.keyTimes = @[@0, @(training && opacity == 0 ? .55 : .05), @1];
-            fade.duration = training ? .24 : .10;
-            [_acorn addAnimation:fade forKey:@"entry"];
-            if (training && opacity == 0) {
-                CAKeyframeAnimation *hop = [CAKeyframeAnimation animationWithKeyPath:@"transform.translation.y"];
-                hop.values = @[@0, @0, @57, @0, @7, @0];
-                hop.keyTimes = @[@0, @.28, @.54, @.84, @.92, @1];
-                hop.duration = .39;
-                hop.calculationMode = kCAAnimationCubic;
-                [_acorn addAnimation:hop forKey:@"hop"];
-            }
+    } else if (sleeping)
+        [self play:@"wake" duration:1.4 choice:ReactWake];
+    else if (_clicks == 3 && _now - _lastGrumpy > 15) {
+        _lastGrumpy = _now;
+        [self play:@"grumpy" duration:1 choice:ReactGrumpy];
+    } else if (fresh)
+        [self play:zone == 2 ? @"pet" : @"poke" duration:1.2 choice:zone == 2 ? ReactPet : ReactPoke];
+    return fresh;
+}
+- (void)trackPointer:(NSPoint)point {
+    // Converting through the stage accounts for both the scale and handedness.
+    CGPoint p = [_stage convertPoint:point fromLayer:_stage.superlayer];
+    _pointer = CGPointMake(tanh((p.x - CQFeet.x - 52) / 115), tanh((p.y - CQFeet.y - 296) / 118));
+}
+- (void)carryBy:(CGFloat)dx {
+    _travel += dx / _stage.affineTransform.a;
+}
+- (void)step:(double)t hover:(BOOL)hover {
+    double dt = fmin(.1, fmax(0, t - _lastFrame));
+    // Integrate speed, not phase. Falling asleep slows the same breath
+    // rather than jumping to an unrelated point of another animation.
+    double quiet = fmax(_nap, _lastSit);
+    double rate = (1 - .68 * quiet - .14 * _restBlend) / _period;
+    if (!_reduced) _cycle += fmax(0, t - (_lastFrame > 0 ? _lastFrame : _born)) * rate;
+    _now = t;
+    _lastFrame = t;
+    if (_wasResting != _resting) {
+        _wasResting = _resting;
+        _lastTouch = t;
+    }
+    if (_dragging) {
+        _lastTouch = t;
+        _move = nil;
+    }
+    // The game may pass through Saving before it confirms Resting.
+    _restBlend += -expm1(-dt * 7) * ((_resting ? 1 : 0) - _restBlend);
+    _carry = Follow(_carry, &_carrySpeed, _dragging && !_training ? 1 : 0, _dragging ? 28 : 22, dt);
+    double velocity = _dragging && !_training && dt > 0 ? tanh(_travel / (dt * 900)) : 0;
+    _sway = Follow(_sway, &_swaySpeed, velocity, 24, dt);
+    _travel = 0;
+    if (!_dragging && _pendingBow) {
+        _pendingBow = NO;
+        if (!_training) [self celebrate];
+    }
+    if (t > _nextBlink + .22) _nextBlink = t + 5 + arc4random_uniform(8);
+    if (_training && _next && t - _next > 22) _next = 0;
+    if (_training && (!_next || t >= _next)) {
+        // Recover from a nap or a tucked-away sword before winding up.
+        _start = t + ((_group == 0 && (_nap > .1 || _sheathe > .5)) ? .42 : 0);
+        _next = t + 12 + arc4random_uniform(11);
+        _kind = _lastGroup == 0 ? 1 : 0;
+        _meditation = _group % 3 == 2;
+        if (_meditation) _next = fmax(_next, t + 15);
+        if (_remaining < 5) _kind = 0;
+        if (t - _special >= 300 && _group > 0 && _remaining > 3) {
+            _kind = 2;
+            _special = t;
+        }
+        _lastGroup = _kind;
+        _group++;
+    }
+    if (hover && !_hover && t - _lastGaze >= 5) {
+        _hoverAt = t;
+        _lastChoice[ReactHover] ^= 1;
+    }
+    if (hover && t - _hoverAt > .4 && t - _hoverAt < 2) _lastGaze = _hoverAt;
+    _hover = hover;
+    double targetGaze = hover && !_dragging && t - _hoverAt > .16 && t - _hoverAt < 2 ? 1 : 0;
+    _gaze += (targetGaze - _gaze) * -expm1(-dt * 10);
+    if (hover) {
+        _focus.x += (_pointer.x - _focus.x) * -expm1(-dt * 17);
+        _focus.y += (_pointer.y - _focus.y) * -expm1(-dt * 17);
+    }
+    BOOL sleeping = !_training && !_dragging && t - _lastTouch > (_resting ? 45 : 300);
+
+    _wasSleeping = sleeping;
+    double riseRate = _training || _dragging ? 2.8 : 1.42;
+    _nap = fmax(0, fmin(1, _nap + dt * (sleeping ? .8 : -riseRate)));
+    if (t >= _until) _move = nil;
+    if (!_training && !_move && !_dragging && !_reduced && !sleeping) {
+        if (!_awake) {
+            _awake = YES;
+            if (_greet && t - _born < 2) [self play:@"hello" duration:1.6 choice:ReactHello];
+        } else if (t >= _life) {
+            _life = t + 75 + arc4random_uniform(76);
+            _lastLife = (_lastLife + 1 + arc4random_uniform(3)) % 4;
+            [self play:@[ @"lick", @"stretch", @"clean", @"band" ][_lastLife] duration:4 choice:ReactLife];
+        } else if (t >= _small) {
+            _small = t + 20 + arc4random_uniform(21);
+            [self play:@"look" duration:1.8 choice:ReactLook];
         }
     }
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [self pose:t delta:dt];
     [CATransaction commit];
 }
-
-- (BOOL)hit:(NSPoint)point sprite:(CALayer *)sprite {
-    CALayer *layer = sprite.presentationLayer ?: sprite;
-    CGRect rect = layer.frame;
-    if (layer.opacity < .1 || !CGRectContainsPoint(rect, point)) return NO;
-    id image = layer.contents;
-    if (!image) return NO;
-    NSUInteger i = [_frames indexOfObjectIdenticalTo:image];
-    if (i == NSNotFound) return NO;
-    CGImageRef frame = (__bridge CGImageRef)image;
-    size_t width = CGImageGetWidth(frame), height = CGImageGetHeight(frame);
-    size_t x = MIN(width-1, (size_t)((point.x-rect.origin.x) * width / rect.size.width));
-    size_t y = MIN(height-1, (size_t)((point.y-rect.origin.y) * height / rect.size.height));
-    const uint8_t *pixels = _pixels[i].bytes;
-    return pixels[4*((height-1-y)*width+x)+3] >= HitAlpha;
+// The source impact spans four drawings on the 24 Hz Ninja track. Dissolve
+// only the painted light between exposures. Character joints stay articulated.
+- (void)slashLight:(double)t visible:(BOOL)visible lift:(double)lift {
+    double frame = (t - .448) * 24;
+    for (int i = 0; i < 4; i++) {
+        double intensity = visible ? 1 - Ramp(fabs(frame - i), 0, 1) : 0;
+        _swipe[i].opacity = intensity * Ramp(t, .418, .45) * .82;
+        if (intensity <= 0) continue;
+        double progress = Ramp(t, .39, .585);
+        Pose(_swipe[i], 790 + 26 * progress, 549 + lift - 67 * progress, -.09 - progress * .18, 1, 1);
+    }
 }
-
-- (BOOL)contains:(NSPoint)point {
-    NSPoint local = [_stage convertPoint:point fromLayer:_stage.superlayer];
-    if (!NSPointInRect(local, _stage.bounds)) return NO;
-    return [self hit:local sprite:_cat] || [self hit:local sprite:_acorn] ||
-           [self hit:local sprite:_island] || [self hit:local sprite:_wing] || [self hit:local sprite:_middle];
+// Each component samples the same timestamp. Touch reactions never modify
+// the attack phase, so a click on contact cannot replay or skip a strike.
+- (void)pose:(double)t delta:(double)dt {
+    double age = t - _start, phase = _training && !_reduced ? age : 100;
+    double strike = fmod(phase, 2.2);
+    BOOL special = _kind == 2, active = phase >= 0 && phase < (special ? 2.2 : 4.4) && _remaining > 0;
+    BOOL target = active && _kind == 1;
+    double transition = _reduced ? 1 : Ramp(t, _turnTime, _turnTime + .30);
+    _blade = _fromBlade * (1 - transition) + (_training ? transition : 0);
+    double ready = _blade;
+    // Time-warp the rig around the three authored FocusTrainingLoop events.
+    double cut = strike <= _hitTime ? .45 + (strike - _hitTime) * .25 / (_hitTime - _slashBegin)
+                                    : .45 + (strike - _hitTime) * .25 / (_slashEnd - _hitTime);
+    double power = active ? Ramp(cut, .13, .20) * (1 - Ramp(cut, .735, .935)) : 0;
+    Stance pose = IdlePose(_reduced ? 0 : _cycle);
+    if (_training && !_reduced && !_meditation) {
+        // Step into guard between strikes and again before the next set.
+        double settle = age < 2.2 ? age - 1.20 : t - (_next - 1.05);
+        double weight = Ramp(settle, 0, .19) * (1 - Ramp(settle, .62, .94));
+        pose = Blend(pose, GuardPose(settle - .14), .46 * weight);
+    }
+    double extra = 0;
+    if (power > 0) {
+        Stance strikePose = SlashPose(cut);
+        if (special) {
+            // Jump A trails the rear foot. Jump B brings the leading knee
+            // forward before the toes reach for the turf again.
+            double flight = fmin(1, fmax(0, (cut - .316) / .278));
+            extra = 4 * flight * (1 - flight) * 69;
+            double tuck = Pulse(cut, .315, .413, .53);
+            double reach = Pulse(cut, .43, .513, .594);
+            strikePose.backFoot.degrees -= 24 * tuck;
+            strikePose.frontFoot.x += 38 * reach;
+            strikePose.frontFoot.y += 26 * reach;
+            strikePose.band.y -= 14 * Pulse(cut, .235, .29, .357);
+        }
+        double strength = special || phase >= 2.2 ? 1 : .88;
+        pose = Blend(pose, strikePose, power * strength);
+        // Vary how much weight the cat commits, not the contact angle.
+        pose.blade += (strikePose.blade - pose.blade) * power;
+    }
+    if (_returning && transition < 1) {
+        pose = Blend(_exitPose, pose, transition);
+        extra += _exitLift * (1 - transition);
+    }
+    _currentPose = pose;
+    _lift = extra;
+    double sit = _training && _meditation && !_reduced ? Ramp(age, 4.5, 5.4) * (1 - Ramp(t, _next - 1, _next)) : 0;
+    sit += _fromSit * (1 - transition);
+    _lastSit = sit;
+    double u = _until - t, idle = t - _lastTouch;
+    double sleeping = _reduced ? 0 : Ramp(_nap, 0, 1);
+    NSString *m = _wasSleeping ? nil : _move;
+    double pet = [m isEqual:@"pet"] ? Ramp(1.2 - u, 0, .18) * Ramp(u, 0, .46) : 0;
+    double poke = [m isEqual:@"poke"] ? Pulse(1.2 - u, 0, .13, .63) - .2 * Pulse(1.2 - u, .54, .72, 1.18) : 0;
+    double angry = [m isEqual:@"grumpy"] ? Pulse(1 - u, 0, .18, 1) : 0;
+    // Give each longer action an approach, time to actually perform it,
+    // and a shorter return. Drive the accents from the gesture clock.
+    double lifeAge = t - _lifeStart;
+    double groom = [m isEqual:@"lick"] ? Ramp(lifeAge, .12, .84) * Ramp(u, .14, .79) : 0;
+    double stretch = [m isEqual:@"stretch"] ? Ramp(lifeAge, 0, 1.41) * Ramp(u, .1, 1.46) : 0;
+    double clean = [m isEqual:@"clean"] ? Ramp(lifeAge, .1, .67) * Ramp(u, .19, .85) : 0;
+    double band = [m isEqual:@"band"] ? Ramp(lifeAge, .08, .76) * Ramp(u, .48, 1.27) : 0;
+    double greet = [m isEqual:@"hello"] ? Ramp(1.6 - u, 0, .39) * Ramp(u, 0, .52) : 0;
+    double bow = [m isEqual:@"bow"] ? Ramp(2 - u, .09, .72) * Ramp(u, 0, .84) : 0;
+    double land = [m isEqual:@"land"]
+                      ? _dropWeight * (.76 * Pulse(.5 - u, 0, .103, .31) - .13 * Pulse(.5 - u, .26, .35, .50))
+                      : 0;
+    double wake = [m isEqual:@"wake"] ? Wave(u, 0, 1.4) : 0;
+    double look = [m isEqual:@"look"] ? Ramp(1.8 - u, .11, .5) * Ramp(u, .1, .62) : 0;
+    double glance = [m isEqual:@"look"] && !_reduced ? Ramp(1.8 - u, 0, .15) * Ramp(u, .44, .6) : 0;
+    double tap = _training ? Pulse(t - _effect, 0, .15, .65) : 0;
+    double attention = _gaze * (1 - sleeping) * (1 - sit) * (1 - .68 * ready);
+    double yawn = !_training ? Wave(idle, _resting ? 42 : 297, _resting ? 45 : 300) : 0;
+    if (!_reduced && _rank >= 3 && _resting && idle >= 16 && idle < 20) stretch = Wave(idle, 16, 20);
+    double roll = _rank >= 3 && _resting && stretch > 0 ? stretch : 0;
+    pet = Release(&_rub, pet, t, .17);
+    double nuzzle = _rank > 0 ? pet : 0;
+    groom = Release(&_groom, groom, t, .28);
+    stretch = Release(&_stretch, stretch, t, .34);
+    clean = Release(&_polish, clean, t, .26);
+    band = Release(&_adjust, band, t, .32);
+    roll = Release(&_roll, roll, t, .44);
+    greet = Release(&_greeting, greet, t, .21);
+    bow = Release(&_bow, bow, t, .32);
+    poke = Release(&_poke, poke, t, .16);
+    angry = Release(&_startle, angry, t, .2);
+    look = Release(&_look, look, t, .19);
+    glance = Release(&_glance, glance, t, .13);
+    wake = Release(&_wake, wake, t, .22);
+    yawn = Release(&_yawn, yawn, t, .23);
+    land = Release(&_impact, land, t, .19);
+    double rest = _reduced ? (_resting ? 1 : 0) : fmax(sit, _restBlend * (1 - bow));
+    double breath = _reduced ? 0 : cos(2 * M_PI * _cycle);
+    double sway = _reduced ? 0 : _sway;
+    double crouch = .62 * _carry + land;
+    double shift = pet * (_rank ? 14 : 4) + greet * 8 - poke * 14;
+    double tilt =
+        .14 * pet * (_lastChoice[ReactPet] ? 1 : -1) - .12 * poke - .12 * look + .14 * stretch - .18 * groom;
+    double nod = (_rank >= 4 ? .36 : .18) * bow;
+    double blink = Pulse(t, _nextBlink, _nextBlink + .065, _nextBlink + .189) * (1 - power);
+    double closed = fmax(fmax(sit, pet), fmax(blink, fmax(yawn, groom)));
+    closed = fmax(closed, .29 * angry);
+    closed = fmax(closed, fmax(sleeping, Ramp(roll, .53, .91)));
+    if (!sleeping)
+        tilt += _lastChoice[ReactWake] * wake * .24 + _lastChoice[ReactGrumpy] * angry * .16 +
+                _lastChoice[ReactLand] * land * .11;
+    if (_reduced) {
+        yawn = nuzzle = groom = stretch = band = clean = poke = angry = pet = greet = bow = wake = land = look = 0;
+        shift = tilt = nod = roll = crouch = 0;
+        closed = _wasSleeping || m || tap ? 1 : 0;
+        attention = 0;
+    }
+    double rubTime = t - _rubStart;
+    double rub = .82 * Pulse(rubTime, .09, .38, .72) - .45 * Pulse(rubTime, .47, .86, 1.18);
+    double lick =
+        groom * (Pulse(lifeAge, .81, 1.02, 1.43) + Pulse(lifeAge, 1.51, 1.75, 2.16) + Pulse(lifeAge, 2.32, 2.6, 3.1));
+    double adjust = band * (Pulse(lifeAge, .78, 1.18, 1.62) + .65 * Pulse(lifeAge, 1.84, 2.18, 2.62));
+    double wave = greet * (Pulse(t - _waveStart, .34, .54, .72) + .83 * Pulse(t - _waveStart, .78, .96, 1.16));
+    double reach = stretch * (1 - roll);
+    // Shadow stays on the island. The separation of the soles from the turf
+    // sets its size even when the legs tuck at different moments.
+    double air = fmin(1, fmax(0, (fmin(pose.backFoot.y, pose.frontFoot.y) - 43 + extra) / 152));
+    double shade = 1 - .32 * air;
+    Pose(_shadow, CQFeet.x, CQFeet.y, 0, shade, shade);
+    _shadow.opacity = 1 - .63 * air;
+    // Pivot onto the leading paw, then let the hip and cheek settle onto
+    // the turf. Limbs fold in as weight transfers off the rear foot.
+    double curl = Ramp(roll, .36, 1);
+    Pose(_root, CQFeet.x - roll * 165, CQFeet.y + extra + roll * 90 - 36 * curl, -roll * 1.24, 1 - .16 * roll,
+         1 - .16 * roll);
+    double bend = 1 - .15 * crouch;
+    for (int i = 0; i < 2; i++) {
+        Joint foot = i ? pose.frontFoot : pose.backFoot;
+        Pose(_legs[i], foot.x - sleeping * 70, foot.y * bend, Rad(foot.degrees), 1, bend);
+        _legs[i].opacity = 1 - sleeping;
+    }
+    // Solve the belt in island space. Convert the independently keyed head
+    // back into local coordinates so taps and sleep still follow the torso.
+    double low = rest * 39 * (1 - sleeping) + crouch * 28 + sleeping * 57 - 17 * stretch - 10 * greet;
+    double body = Rad(pose.belt.degrees), face = Rad(pose.band.degrees);
+    double lean = body + .094 * sway - .12 * crouch - nod - sleeping * .94 - .12 * reach;
+    double bx = pose.belt.x + 82 * sin(body), by = pose.belt.y - 82 * cos(body);
+    Pose(_torso, bx + shift - 112 * sleeping, by - low + sleeping * 87, lean, 1, 1 - .06 * sleeping);
+    double wag = Rad(pose.tail) + .24 * sway - angry * (.44 + .26 * sin(15 * (1 - (t - _lastGrumpy)))) -
+                 (_lastChoice[ReactTap] ? tap * .46 : 0) - poke * .35 - .22 * nuzzle * rub - .26 * reach;
+    if (_reduced) wag = 0;
+    Pose(_tail, pose.belt.x - 90 + 40 * sleeping + shift * .44,
+         pose.belt.y - 9 - low * .35 + 22 * sleeping - 45 * sin(body),
+         wag * (1 - .78 * sleeping) - .24 * rest + .15 * sleeping, 1 + .14 * sleeping, 1);
+    double dx = pose.band.x + 60 * sin(face) - bx, dy = pose.band.y - 60 * cos(face) - by;
+    double hx = cos(body) * dx + sin(body) * dy, hy = cos(body) * dy - sin(body) * dx;
+    tilt += -.05 * sway + .073 * attention * _focus.y;
+    Pose(_head, hx + 48 * sleeping + 10 * curl + 5 * attention * _focus.x + 12 * nuzzle * rub - 8 * look,
+         hy - 76 * sleeping - 9 * pet + 21 * nuzzle * rub - 20 * poke - 14 * groom - 10 * lick - 8 * crouch -
+             6 * adjust,
+         face - body + tilt + sleeping * .68 + .12 * nuzzle * rub + .15 * yawn - .06 * lick, 1, 1);
+    double ribbon = Rad(pose.ribbon) + .21 * crouch - .18 * sway;
+    Pose(_ribbon, -139, 46, ribbon, 1, 1);
+    Pose(_shortRibbon, -133, 33, ribbon * .82 - .065 * breath - .14 * pose.fold, 1, 1);
+    double twitch = _reduced ? 0
+                             : .27 * Pulse(fmod(t, 9), 0, .105, .43) + .24 * attention * _lastChoice[ReactHover] +
+                                   .65 * angry + (!_lastChoice[ReactTap] ? tap * .36 : 0);
+    double fold = fmax(pose.fold, .43 * angry + .25 * pet + .24 * poke);
+    Pose(_ears[0], -71 - 6 * fold, 143 - 25 * fold, twitch + .24 * pet + .06 * fold, 1 + .17 * fold, 1 - .54 * fold);
+    Pose(_ears[1], 87, 154 - 20 * fold, -.62 * twitch - .16 * pet, 1, 1 - .41 * fold);
+    for (int i = 0; i < 2; i++) {
+        if (i == 1 && !_lastChoice[ReactWake]) closed = fmax(closed, wake);
+        double h = 1 - .94 * closed;
+        _lids[i].opacity = Ramp(closed, .53, .85);
+        Pose(_lids[i], i ? 127 : 8, -6, 0, i ? .7 : 1, sleeping > .4 ? -.75 : 1);
+        _eyes[i].opacity = 1 - Ramp(closed, .5, .83);
+        Pose(_eyes[i], i ? 128 : 8, -1, angry * (i ? -.21 : .21), 1, h);
+        double pupil = 1 - .45 * fold;
+        Pose(_pupils[i], (i ? 45 : 71) + attention * (9 * _focus.x - 4) - glance * 22 - 10 * angry,
+             46 + attention * 10 * _focus.y - 3 * ready, 0, pupil, pupil);
+    }
+    double open = fmax(yawn, fmax(_lastChoice[ReactWake] ? wake : 0, groom));
+    _tongue.opacity = lick;
+    _mouth.opacity = open;
+    Pose(_tongue, 55, -58 - 19 * lick, -.2, 1, 1);
+    Pose(_mouth, 66, -51, 0, 1, 1 + wake + yawn);
+    Pose(_mask, 3, -54 - 59 * open, 0, 1, 1);
+    double paw = (_rank >= 4 ? bow * 1.03 : 0) + stretch * 1.54 + groom * 1.43 + lick * .13 + band * 1.93 -
+                 .18 * adjust + clean * 1.42 + (_rank >= 2 ? greet * 1.76 + wave * .43 : 0);
+    double lift = fmax(groom, band);
+    double wipe = clean * (Pulse(lifeAge, .7, 1.32, 1.86) + Pulse(lifeAge, 1.9, 2.57, 3.12));
+    Pose(_arms[0], -87 + 41 * lift + clean * 129 + wipe * 18 + 119 * sleeping - 20 * adjust + 17 * reach,
+         153 + 43 * groom + 116 * band + clean * 26 + wipe * 48 + 41 * sleeping + 21 * greet + 22 * reach,
+         Rad(pose.paw) + 1.98 * sleeping + paw + (_lastChoice[ReactPoke] ? .54 : 0) * poke + land * .5 + groom * .69 +
+             band * 1.0 + wipe * .3 + .19 * sway,
+         1, 1);
+    _sleepMark.opacity = sleeping;
+    Pose(_sleepMark, 706, 545 + breath * 12, .14, 1, 1);
+    _glint.opacity = clean * wipe;
+    _glint.position = CGPointMake(83 + 29 * wipe, 146 + 61 * wipe);
+    double affection = fmax(pet, tap);
+    double drift = Ramp(_training ? t - _effect : rubTime, 0, _training ? .65 : 1.2);
+    _heart.opacity = _reduced ? 0 : affection;
+    Pose(_heart, 218 - 18 * drift, 638 + 85 * drift, -.22 + .12 * drift, .6 + .48 * affection, .6 + .48 * affection);
+    BOOL stow = _resting || [m isEqual:@"bow"] || fmax(fmax(rest, sleeping), fmax(fmax(stretch, groom), band)) > .08;
+    double destination = stow ? 1 : 0;
+    _sheathe = _reduced ? destination : _sheathe + fmax(-dt * 4, fmin(dt * 4, destination - _sheathe));
+    _sword.opacity = _grip.opacity = 1 - Ramp(_sheathe, 0, 1);
+    _sword.hidden = _grip.hidden = _sheathe >= 1;
+    // The painted fist is 68 px forward and 48 px below its shoulder socket.
+    // Rotate that same offset for both the grip and blade. Keep blade length fixed.
+    double arm =
+        Rad(pose.wrist) + land * .21 + .17 * sway + reach * .91 - .27 * crouch + clean * .14 + .68 * sleeping;
+    double draw = Ramp(pose.blade, 88, 166);
+    double retract = Ramp(pose.band.x, 12, 84) * (1 - Ramp(pose.band.y, 311, 392));
+    double shoulder = 67 - 62 * draw - 60 * retract - 26 * clean - 62 * roll - 13 * curl - 55 * sleeping;
+    double shoulderHeight = 148 + 27 * draw + 12 * retract;
+    double x = shoulder + 68 * cos(arm) + 48 * sin(arm), y = shoulderHeight + 68 * sin(arm) - 48 * cos(arm);
+    double a = Rad(pose.blade - 64) - body + clean * .29 - _sheathe * .85 + .05 * sway - .42 * crouch;
+    Pose(_arms[1], shoulder, shoulderHeight, arm, 1, 1);
+    Pose(_sword, x, y, a, 1, 1);
+    Pose(_grip, x, y, a, 1, 1);
+    [self slashLight:cut visible:active lift:extra];
+    // The original acorn track shares the contact key at 0.45 seconds.
+    _targetShade.hidden = _acorn.hidden = !target;
+    if (target) {
+        NSArray *keys = _reaction[@"times"];
+        NSUInteger k = 0;
+        double targetFrame = fmod(phase, _targetPeriod) / _targetPeriod;
+        while (k + 2 < keys.count && [keys[k + 1] doubleValue] <= targetFrame)
+            k++;
+        _acorn.contents = _frames [[_reaction[@"frames"][k] unsignedIntegerValue]];
+        double since = strike - _hitTime;
+        double recoil = Ramp(since, 0, .09) * (1 - Ramp(since, .155, .45)) - .12 * Pulse(since, .435, .53, .68);
+        double bounce = Pulse(since, 0, .158, .405) + .16 * Pulse(since, .405, .475, .59);
+        double squash = Pulse(since, 0, .038, .097) - .42 * Pulse(since, .088, .143, .26);
+        Pose(_acorn, 888 + recoil * 65, 449 + bounce * 47 + breath * 4, -.24 * recoil, 1 - .09 * squash,
+             1 + .064 * squash);
+        _acorn.opacity = Ramp(phase, 0, .2) * (1 - Ramp(phase, 4, 4.4));
+        Pose(_targetShade, 888 + recoil * 15, 334, 0, 1 - .19 * bounce, 1 - .19 * bounce);
+        _targetShade.opacity = _acorn.opacity * (1 - .43 * bounce);
+        double flash = Ramp(since, -.016, 0) * (1 - Ramp(since, .018, .17));
+        double size = .78 - .38 * Ramp(since, 0, .17);
+        Pose(_spark, 860 + 23 * recoil, 418 + 19 * bounce, -.21 + .55 * recoil, size, size);
+        _spark.opacity = flash;
+    } else {
+        _spark.opacity = 0;
+    }
 }
 @end

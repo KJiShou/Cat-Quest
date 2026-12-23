@@ -19,6 +19,13 @@ public sealed partial class SqlitePlayerRepository
     {
         string json = JsonUtility.ToJson(data);
         if (Digest(Encoding.UTF8.GetBytes(json)) == expected) return true;
+        // A migration interrupted before the Mac bond field existed must
+        // still match its original snapshot byte for byte.
+        if (data.petBond.Equals(default(PetBond))) {
+            string field = "\"petBond\":" + JsonUtility.ToJson(default(PetBond)) + ",";
+            json = json.Replace(field, "");
+            if (Digest(Encoding.UTF8.GetBytes(json)) == expected) return true;
+        }
         // An older in-progress migration hashed reward days before mission Tickets were recorded.
         if (data.rewardDays.Any(day => day.questsTickets != 0)) return false;
         string legacyJson = json.Replace(",\"questsTickets\":0", "");
@@ -181,6 +188,8 @@ public sealed partial class SqlitePlayerRepository
             fresh.tagsInitialized = true;
             fresh.tags = current.tags;
         }
+        // The startup initializer records an empty bond even before naming the player.
+        fresh.petBond.initialized = current.petBond.initialized;
         return DataDigest(current) == DataDigest(fresh);
     }
 

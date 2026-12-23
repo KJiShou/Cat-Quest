@@ -37,11 +37,21 @@ def main():
         raise ValueError("The Mac Pet Widget plug-in or its artwork is missing.")
     with (pet / "Resources/Pet.plist").open("rb") as source:
         art = plistlib.load(source)
-    duration = art.get("FocusTrainingLoop", {}).get("duration", 0)
-    if (not 0 < art.get("hitTime", 0) < duration - .2
-            or art.get("Acorn", {}).get("duration") != duration
-            or any(not 0 <= art.get(key, -1) < len(art.get("images", [])) for key in ("base", "wing"))):
-        raise ValueError("Missing or outdated island artwork. Rebuild the Mac Pet Widget and the app.")
+    frames = art.get("images", [])
+    acorn = art.get("Acorn", {})
+    parts = art.get("parts", {})
+    expected = set(("tail leg_l_side leg_r_side arm_l arm_r body ear_l ear_r head hood band band_tail_a "
+                    "eye_l eye_r pupil_l pupil_r mask hand_holding weapon mouth band_tail_b hips "
+                    "vfx/slash/slash_0 vfx/slash/slash_1 vfx/slash/slash_2 vfx/slash/slash_3").split())
+    if (not expected.issubset(parts) or "wing" in art
+            or acorn.get("duration") != 2.2 or not acorn.get("frames")
+            or not 0 < art.get("slashBegin",0) < .45 < art.get("slashEnd",0) < 2.2
+            or not art.get("idlePeriod") or not acorn.get("idlePeriod")
+            or art.get("hitTime") != 0.45
+            or len(acorn.get("times", [])) != len(acorn["frames"])+1
+            or any(not 0 <= i < len(frames)
+                   for i in [art.get("base", -1), *parts.values(), *acorn["frames"]])):
+        raise ValueError("Invalid fixed island or rig. Rebuild the Mac Pet Widget and the app.")
     archive = root.with_suffix(".zip")
     if archive.exists():
         raise FileExistsError(f"Refusing to overwrite {archive}")

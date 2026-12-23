@@ -79,10 +79,16 @@ static BOOL DisplayCovered(NSScreen *screen) {
 @class CQPet;
 @interface CQSpriteView : NSView
 @property (weak) CQPet *owner;
+@property NSPoint down;
+@property BOOL tracking, moved;
 @end
 
 @interface CQPet : NSObject <NSWindowDelegate>
 @property (nonatomic, readonly) CQPlacement placement;
+@property int rank, touch, completed, greet;
+@property double elapsed;
+@property int goal;
+- (void)tap:(NSPoint)point;
 - (instancetype)initWithPlacement:(CQPlacement)placement;
 - (void)beginDrag:(NSPoint)point;
 - (void)dragTo:(NSPoint)point;
@@ -102,12 +108,22 @@ static BOOL DisplayCovered(NSScreen *screen) {
 - (void)rightMouseDown:(NSEvent *)event { [self.owner toggleMenu]; }
 - (void)mouseDown:(NSEvent *)event {
     if (event.modifierFlags & NSEventModifierFlagControl) { [self.owner toggleMenu]; return; }
-    [self.owner beginDrag:[self.window convertPointToScreen:event.locationInWindow]];
+    _down=[self.window convertPointToScreen:event.locationInWindow];
+    _tracking=YES; _moved=NO;
 }
 - (void)mouseDragged:(NSEvent *)event {
-    [self.owner dragTo:[self.window convertPointToScreen:event.locationInWindow]];
+    if(!_tracking)return;
+    NSPoint p=[self.window convertPointToScreen:event.locationInWindow];
+    if(!_moved && hypot(p.x-_down.x,p.y-_down.y)>4){
+        _moved=YES; [self.owner beginDrag:_down];
+    }
+    if(_moved)[self.owner dragTo:p];
 }
-- (void)mouseUp:(NSEvent *)event { [self.owner finishDrag]; }
+- (void)mouseUp:(NSEvent *)event {
+    if(!_tracking)return;
+    _tracking=NO;
+    if(_moved)[self.owner finishDrag]; else [self.owner tap:_down];
+}
 @end
 
 @implementation CQPet {
@@ -118,6 +134,8 @@ static BOOL DisplayCovered(NSScreen *screen) {
     CQAction _action, _pending;
     int _revision;
     BOOL _reduced, _dragging, _menuOpen, _timerVisible, _suppressed, _covered;
+    BOOL _hover;
+    id _frameClock; // CADisplayLink on macOS 14+, NSTimer on macOS 12–13.
     CFTimeInterval _checkSpaceAt;
     NSPoint _offset, _lastHit, _lastAnchor;
     CFTimeInterval _lastHitTime;
@@ -158,6 +176,8 @@ static BOOL DisplayCovered(NSScreen *screen) {
         name:NSWindowDidEnterFullScreenNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(checkSpace:)
         name:NSWindowDidExitFullScreenNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(updateFrameClock:)
+        name:NSWindowDidChangeOcclusionStateNotification object:_pet];
     return self;
 }
 
@@ -228,19 +248,25 @@ static BOOL DisplayCovered(NSScreen *screen) {
         && (NSScreen.screens.count == 1 || !NSScreen.screensHaveSeparateSpaces));
 }
 
+- (void)tap:(NSPoint)point {
+    if(_menuOpen){[self dismiss];return;}
+    if([_art touch:[_pet convertPointFromScreen:point]])_touch=1;
+}
 - (void)beginDrag:(NSPoint)point {
+    _art.dragging=YES;
     if (!_placement.alwaysShowTimer || _menuOpen) [self dismiss];
     _dragging = YES;
     _offset = NSMakePoint(point.x-NSMinX(_pet.frame), point.y-NSMinY(_pet.frame));
 }
 - (void)dragTo:(NSPoint)point {
     if (!_dragging) return;
+    [_art carryBy:round(point.x-_offset.x)-NSMinX(_pet.frame)];
     [_pet setFrameOrigin:NSMakePoint(round(point.x-_offset.x), round(point.y-_offset.y))];
     if (_timerVisible) [self positionPopup];
 }
 - (void)finishDrag {
     if (!_dragging) return;
-    _dragging = NO;
+    _dragging = NO; _art.dragging=NO; [_art land];
     NSScreen *screen = ScreenAt(self.feet) ?: _pet.screen ?: NSScreen.mainScreen;
     if (screen) [self placeAt:self.feet screen:screen];
 }
@@ -285,6 +311,8 @@ static BOOL DisplayCovered(NSScreen *screen) {
 }
 - (void)choose:(CQAction)choice {
     if (!_menuOpen) return;
+    if(choice==CQProfile){[_menu showProfile];[self positionPopup];return;}
+    if(choice==CQBack){[self showMenu:NO];return;}
     if (choice == CQConfirm) { [self showMenu:YES]; return; }
     [self dismiss];
     if (choice >= CQSmall && choice <= CQLarge) {
@@ -313,14 +341,58 @@ static BOOL DisplayCovered(NSScreen *screen) {
     _timerVisible = show;
 }
 
+// All AppKit and rig updates stay on the main thread. Only the pet's own
+// visibility matters here: the Unity window can be minimized independently.
+- (void)stopFrameClock {
+    [_frameClock invalidate];
+    _frameClock = nil;
+}
+
+- (void)drawFrame:(id)sender {
+    if (sender != _frameClock) return;
+    CFTimeInterval now;
+    if (@available(macOS 14.0, *)) {
+        now = ((CADisplayLink *)sender).targetTimestamp;
+    } else {
+        now = CACurrentMediaTime();
+    }
+    [_art step:now hover:_hover && !_menuOpen];
+}
+
+- (void)updateFrameClock:(NSNotification *)notification {
+    if (_suppressed || _reduced || NSApp.hidden || !_pet.visible || _pet.miniaturized ||
+        !(_pet.occlusionState & NSWindowOcclusionStateVisible)) {
+        [self stopFrameClock];
+        return;
+    }
+    if (_frameClock) return;
+    if (@available(macOS 14.0, *)) {
+        CADisplayLink *link = [_pet.contentView displayLinkWithTarget:self selector:@selector(drawFrame:)];
+        link.preferredFrameRateRange = CAFrameRateRangeMake(60, 60, 60);
+        _frameClock = link;
+        [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    } else {
+        NSTimer *timer = [NSTimer timerWithTimeInterval:1.0 / 60 target:self
+            selector:@selector(drawFrame:) userInfo:nil repeats:YES];
+        _frameClock = timer;
+        [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
+    }
+}
+
 - (CQAction)tick:(CQAction)action revision:(int)revision reduced:(BOOL)reduced
             time:(const char *)time label:(const char *)label {
+    BOOL firstFrame = _revision < 0;
     if (_revision != revision) {
         if (_menuOpen) [self dismiss];
         if (_pending != CQHide) _pending = CQBusy;
     }
-    if (_revision < 0 || (_action == CQEnd) != (action == CQEnd) || reduced != _reduced)
+    if (firstFrame || (_action == CQEnd) != (action == CQEnd) || reduced != _reduced)
         [_art animateTraining:action == CQEnd reduced:reduced];
+    if(_art.rank!=_rank){ _art.rank=_rank; _menu.needsDisplay=YES; }
+    _art.resting=action==CQRest;
+    _art.greet=_greet;
+    _art.remaining=_goal>0?_goal-_elapsed:INFINITY;
+    if(_completed)[_art celebrate];
     _revision = revision;
     _reduced = reduced;
     _action = action;
@@ -330,17 +402,27 @@ static BOOL DisplayCovered(NSScreen *screen) {
     }
     CQAction result = _pending;
     _pending = CQBusy;
+    // Pose the rig before ordering the panel front. The greeting is a one-tick event.
+    if (firstFrame) [_art step:CACurrentMediaTime() hover:NO];
     BOOL hide = [self shouldHide];
-    if (hide != _suppressed || (!hide && !_pet.visible)) {
-        _suppressed = hide;
-        if (hide) { [self dismiss]; [self finishDrag]; [_pet orderOut:nil]; }
-        else [_pet orderFrontRegardless];
+    if (hide && !_suppressed) {
+        [self dismiss];
+        [self finishDrag];
+        [_pet orderOut:nil];
+    } else if (!hide && !_pet.visible && !NSApp.hidden && !_pet.miniaturized) {
+        [_pet orderFrontRegardless];
     }
-    if (hide) return result;
+    _suppressed = hide;
+    [self updateFrameClock:nil];
+    if (hide || NSApp.hidden || !_pet.visible || _pet.miniaturized) return result;
 
     NSPoint point = NSEvent.mouseLocation;
     if (_dragging && !(NSEvent.pressedMouseButtons & 1)) [self finishDrag];
-    BOOL over = [_art contains:[_pet convertPointFromScreen:point]];
+    NSPoint local = [_pet convertPointFromScreen:point];
+    [_art trackPointer:local];
+    BOOL over = [_art contains:local];
+    _hover = over;
+    if (_reduced && !firstFrame) [_art step:CACurrentMediaTime() hover:over && !_menuOpen];
     BOOL pass = !over && !_dragging;
     if (_pet.ignoresMouseEvents != pass) _pet.ignoresMouseEvents = pass;
     if (_menuOpen) {
@@ -354,6 +436,7 @@ static BOOL DisplayCovered(NSScreen *screen) {
 - (void)close {
     [NSNotificationCenter.defaultCenter removeObserver:self];
     [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:self];
+    [self stopFrameClock];
     _popup.delegate = nil;
     [_popup close];
     [_pet close];
@@ -364,7 +447,7 @@ static CQPet *ActivePet;
 #define EXPORT __attribute__((visibility("default")))
 
 // Version the entry point so an older player cannot pass a shorter placement.
-EXPORT int CQPetOpenV3(CQPlacement *placement) {
+EXPORT int CQPetOpenV4(CQPlacement *placement) {
     if (!NSThread.isMainThread || ActivePet) return 0;
     ActivePet = [[CQPet alloc] initWithPlacement:*placement];
     if (!ActivePet) return 0;
@@ -372,7 +455,10 @@ EXPORT int CQPetOpenV3(CQPlacement *placement) {
     return 1;
 }
 
-EXPORT int CQPetTick(int action, int revision, int reduced, const char *time, const char *label, CQPlacement *placement) {
+EXPORT int CQPetTickV4(int action, int revision, int reduced, const char *time, const char *label, CQPlacement *placement,
+    int rank, int completed, double elapsed, int goal, int greet, int *touch) {
+    ActivePet.greet=greet; ActivePet.rank=rank; ActivePet.completed=completed; ActivePet.elapsed=elapsed; ActivePet.goal=goal;
+    *touch=ActivePet.touch; ActivePet.touch=0;
     CQAction result = [ActivePet tick:action revision:revision reduced:reduced time:time label:label];
     *placement = ActivePet.placement;
     return result;

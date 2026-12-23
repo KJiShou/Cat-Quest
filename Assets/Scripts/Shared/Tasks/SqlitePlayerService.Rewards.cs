@@ -135,6 +135,12 @@ public sealed partial class SqlitePlayerService
             var reward = CloudEnabled ? default : TaskService.FocusRewardsForSeconds(duration, day.focusMinutes, day.focusTickets, level);
             if (CloudEnabled) { eligible = 0; tickets = 0; }
             var profile = tx.Read<PlayerData>(PlayerRecordKind.Profile, "profile"); SqlAddRewards(profile, reward);
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+            if (!CloudEnabled) {
+                LoadBond(profile, tx);
+                profile.petBond.Focus(today, duration);
+            }
+#endif
             day.focusMinutes = checked(day.focusMinutes + eligible); day.focusTickets = checked(day.focusTickets + tickets);
             session.status = endedEarly && session.mode != FocusTimerMode.Stopwatch ? FocusSessionStatus.EndedEarly : FocusSessionStatus.Completed;
             session.completedUtc = completed; session.rewardDay = today; session.eligibleMinutes = minutes; session.rewardedMinutes = eligible;
@@ -174,7 +180,12 @@ public sealed partial class SqlitePlayerService
                     tx.Put(PlayerRecordKind.Tags, new QuestTag { id = Guid.NewGuid().ToString("N"), name = name });
                 profile.tagsInitialized = true;
             }
-            if (restoreName || seedTags) tx.Put(PlayerRecordKind.Profile, profile);
+            bool initializeBond = false;
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+            initializeBond = !CloudEnabled && !profile.petBond.initialized && tx is IPetHistory;
+            if (initializeBond) LoadBond(profile, tx);
+#endif
+            if (initializeBond || restoreName || seedTags) tx.Put(PlayerRecordKind.Profile, profile);
             while (!CloudEnabled) {
                 var running = tx.Query<FocusSession>(new PlayerRecordQuery { Kind = PlayerRecordKind.FocusSessions, State = (int)FocusSessionStatus.Running });
                 if (running.Count == 0) break;
