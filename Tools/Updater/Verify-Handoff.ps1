@@ -7,7 +7,7 @@ $work=Join-Path $folder 'work'
 foreach($directory in @($installed,$release,$work)){[IO.Directory]::CreateDirectory($directory)|Out-Null}
 & (Join-Path $PSScriptRoot 'Build-Updater.ps1') -OutputDirectory $installed
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-& $compiler /nologo /target:winexe /main:HandoffFixture "/out:$installed/CatQuest.exe" /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Windows.Forms.dll (Join-Path $repo 'Assets/Scripts/Updates/UpdateManifest.cs') (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot 'HandoffFixture.cs')
+& $compiler /nologo /target:winexe /main:HandoffFixture "/out:$installed/CatQuest.exe" /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Windows.Forms.dll (Join-Path $repo 'Assets/Scripts/Desktop/Windows/Updates/UpdateManifest.cs') (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot 'HandoffFixture.cs')
 if($LASTEXITCODE -ne 0){throw 'Handoff fixture compilation failed.'}
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'CatQuestUpdater.exe.config') -Destination (Join-Path $installed 'CatQuest.exe.config')
 [IO.File]::WriteAllText((Join-Path $installed 'UnityPlayer.dll'),'fixture')

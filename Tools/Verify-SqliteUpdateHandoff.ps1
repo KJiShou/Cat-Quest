@@ -82,7 +82,7 @@ try {
  & (Join-Path $PSScriptRoot 'Updater/Build-Updater.ps1') -OutputDirectory $release
  & (Join-Path $PSScriptRoot 'Updater/Build-Updater.ps1') -OutputDirectory $installed
  $compiler=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
- & $compiler /nologo /target:winexe /main:HandoffFixture "/out:$installedExe" /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Windows.Forms.dll (Join-Path $workspace 'Assets/Scripts/Updates/UpdateManifest.cs') (Join-Path $PSScriptRoot 'Updater/Program.cs') (Join-Path $PSScriptRoot 'Updater/HandoffFixture.cs')
+ & $compiler /nologo /target:winexe /main:HandoffFixture "/out:$installedExe" /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Windows.Forms.dll (Join-Path $workspace 'Assets/Scripts/Desktop/Windows/Updates/UpdateManifest.cs') (Join-Path $PSScriptRoot 'Updater/Program.cs') (Join-Path $PSScriptRoot 'Updater/HandoffFixture.cs')
  if($LASTEXITCODE -ne 0){throw 'Disposable parent fixture compilation failed.'}
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Updater/CatQuestUpdater.exe.config') -Destination ($installedExe+'.config')
  [IO.File]::WriteAllText((Join-Path $installed 'UnityPlayer.dll'),'Old installer inventory fixture; never loaded by the parent stub.',$utf8)

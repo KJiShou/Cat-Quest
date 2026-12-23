@@ -244,16 +244,24 @@ flowchart TD
 
 | 路径 | 职责 |
 | --- | --- |
-| [Tasks](Assets/Scripts/Tasks) | SQLite 命令与仓库、旧格式迁移、奖励及专注统计 |
-| [Battle](Assets/Scripts/Battle) | 确定性战斗规则与表现辅助 |
-| [Equipment](Assets/Scripts/Equipment) | 装备定义、属性及角色光环 |
-| [UI](Assets/Scripts/UI) | 页面、导航、共用反馈、教学及桌面伙伴 |
-| [AI](Assets/Scripts/AI) | 聊天、提议审阅、授权及受保护存储 |
-| [Account](Assets/Scripts/Account) 与 [Leaderboard](Assets/Scripts/Leaderboard) | 可选账号发布及排名读取 |
-| [Settings](Assets/Scripts/Settings) | 偏好、声音和 Windows 提醒 |
+| [Shared](Assets/Scripts/Shared) | 平台能力判断、玩家数据、通用界面和游戏规则 |
+| [Shared/Cloud](Assets/Scripts/Shared/Cloud) | 云存档、冲突处理和跨设备数据传输 |
+| [Desktop](Assets/Scripts/Desktop) | 桌面端 Google 登录、桌宠宿主和开关 |
+| [Desktop/Windows](Assets/Scripts/Desktop/Windows) | 独立桌宠窗口、提醒、更新器、文件选择器和 AI 加密存储 |
+| [Desktop/macOS](Assets/Scripts/Desktop/macOS) | Mac 原生桌宠接口 |
+| [Mobile](Assets/Scripts/Mobile) | Android 与 iOS 的登录和回调，复用通用账号控制器 |
+| [Tasks](Assets/Scripts/Shared/Tasks) | SQLite 命令与仓库、旧格式迁移、奖励及专注统计 |
+| [Battle](Assets/Scripts/Shared/Battle) | 确定性战斗规则与表现辅助 |
+| [Equipment](Assets/Scripts/Shared/Equipment) | 装备定义、属性及角色光环 |
+| [UI](Assets/Scripts/Shared/UI) | 页面、导航、共用反馈和教学 |
+| [AI](Assets/Scripts/Shared/AI) | 聊天、提议审阅和连接状态 |
+| [Account](Assets/Scripts/Shared/Account) 与 [Leaderboard](Assets/Scripts/Shared/Leaderboard) | 可选账号发布及排名读取 |
+| [Settings](Assets/Scripts/Shared/Settings) | 偏好、声音和专注提醒调度 |
 | [Prefabs](Assets/Prefabs) 与 [Scenes](Assets/Scenes) | 可编辑 UI 资产及应用场景 |
 | [Editor](Assets/Editor) | 项目验证与定点编辑器工具 |
 | [Firebase](Firebase) 与 [Tools](Tools) | 云端设置、规则、验证脚本和音频工具 |
+
+[编辑器工具](Assets/Editor) 也按 Shared、Desktop、Mobile 组织。原生插件保留在 [Assets/Plugins](Assets/Plugins)，沿用原有导入设置。目录按职责划分，编译程序集保持不变。平台可用性由已有的条件编译和 `AppPlatform` 判断。移动 Unity 资源时，请一起移动对应的 `.meta` 文件。
 
 `GameDataManager` 持有共享服务和存储。变更先验证并持久化，再发布成功状态。动画、AI 回复和伙伴消息都不是奖励权威。
 

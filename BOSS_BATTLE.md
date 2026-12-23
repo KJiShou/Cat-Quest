@@ -4,7 +4,7 @@
 
 Specification: `D:/Downloads/Cat Quest.pdf`, sections 4.5.4–4.5.5 (PDF pages 62–68). This historical local PDF is not distributed in the repository. Equipment acquisition, upgrade, equip/unequip and stat modifiers are implemented. See EQUIPMENT.md.
 
-Combat math lives in [BattleRules](Assets/Scripts/Battle/BattleRules.cs). Entry, settlement, mastery and interrupted-entry recovery have [executable examples](Assets/Editor/BattleVerification.cs).
+Combat math lives in [BattleRules](Assets/Scripts/Shared/Battle/BattleRules.cs). Entry, settlement, mastery and interrupted-entry recovery have [executable examples](Assets/Editor/Shared/BattleVerification.cs).
 
 ## Presentation
 

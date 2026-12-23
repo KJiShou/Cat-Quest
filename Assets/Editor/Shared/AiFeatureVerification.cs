@@ -50,7 +50,7 @@ public static class AiFeatureVerification
             var draftPath=AssetDatabase.GUIDToAssetPath("fb1014f266dc058428ebb9d6a7f9910c");
             var draftRoot=AssetDatabase.LoadAssetAtPath<GameObject>(draftPath);
             var draft=draftRoot?draftRoot.GetComponent<AiChatDraftCard>():null;
-            var script=AssetDatabase.LoadAssetAtPath<MonoScript>("Assets/Scripts/AI/AiChatDraftCard.cs");
+            var script=AssetDatabase.LoadAssetAtPath<MonoScript>("Assets/Scripts/Shared/AI/AiChatDraftCard.cs");
             var source=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/AI/Chat.prefab");
             var sourceChat=source?source.GetComponent<AiChatPage>():null;
             string identity="unavailable";

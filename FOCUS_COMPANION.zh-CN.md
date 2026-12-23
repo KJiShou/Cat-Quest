@@ -46,7 +46,7 @@ Window 根对象保留现有 `CompanionRoundedMask` / `Mask` 所需的 `CanvasRe
 - Windows x64 启用场景顺序为 CatQuestBootstrap、IntroStory、CharacterHome，伙伴以独立参数启动同一 exe，分发完整构建目录。
 - Editor 伙伴预览查找 `Builds/Windows/CatQuest.exe`，Editor 保持计时权威。
 
-[FocusController](Assets/Scripts/Tasks/FocusController.cs) 控制计时与结算，[CompanionHost](Assets/Scripts/UI/CompanionHost.cs) 管理伙伴连接。[专注验证](Assets/Editor/FocusImplementationVerification.cs)覆盖结算边界与重试。
+[FocusController](Assets/Scripts/Shared/Tasks/FocusController.cs) 控制计时与结算，[CompanionHost](Assets/Scripts/Desktop/Companion/CompanionHost.cs) 管理伙伴连接。[专注验证](Assets/Editor/Shared/FocusImplementationVerification.cs)覆盖结算边界与重试。
 
 ## 验证入口
 
@@ -60,7 +60,7 @@ Windows 集成证据在 `Library/FocusCompanionVerification`，通过真实独�
 
 伙伴使用 `-force-d3d11`。已有 Unity 6000.3.10f1 诊断记录显示 D3D12Core.dll 在工具窗关闭时出现 0xc0000005，而 D3D11 正常退出。参数仅作用于子进程，不修改主应用图形设置。
 
-`SpriteSkinShutdown` 在 Application.quitting 调用 2D Animation 13.0.4 的幂等 `ClearFallbackBuffer`。该包即使没有 SpriteSkin 实例也可能分配静态 ComputeBuffer，而序列帧伙伴没有对应变形系统清理者。`Assets/Scripts/UI/link.xml` 保留此内部方法供裁剪构建使用。升级到自行清理的包后应重查并移除补丁。
+`SpriteSkinShutdown` 在 Application.quitting 调用 2D Animation 13.0.4 的幂等 `ClearFallbackBuffer`。该包即使没有 SpriteSkin 实例也可能分配静态 ComputeBuffer，而序列帧伙伴没有对应变形系统清理者。`Assets/Scripts/Shared/UI/link.xml` 保留此内部方法供裁剪构建使用。升级到自行清理的包后应重查并移除补丁。
 
 ## 三模式与 Windows 检查
 

@@ -4,7 +4,7 @@
 
 原始参考为 Cat Quest.pdf 第 4.5.4–4.5.5 节，PDF 62–68 页，历史本机路径 `D:/Downloads/Cat Quest.pdf` 不随仓库分发。装备获取、升级、穿脱及属性修正见[装备指南](EQUIPMENT.zh-CN.md)。
 
-战斗计算见[战斗规则](Assets/Scripts/Battle/BattleRules.cs)，入场、结算、熟练度与中断恢复见[战斗验证](Assets/Editor/BattleVerification.cs)。
+战斗计算见[战斗规则](Assets/Scripts/Shared/Battle/BattleRules.cs)，入场、结算、熟练度与中断恢复见[战斗验证](Assets/Editor/Shared/BattleVerification.cs)。
 
 ## 场景与战斗表现
 

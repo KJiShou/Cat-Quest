@@ -6,7 +6,7 @@
 
 ## 规则与保存
 
-装备公式和槽位定义见[装备规则](Assets/Scripts/Equipment/EquipmentRules.cs)。[装备验证](Assets/Editor/EquipmentVerification.cs)覆盖熟练度领取、升级、重试与战斗快照。
+装备公式和槽位定义见[装备规则](Assets/Scripts/Shared/Equipment/EquipmentRules.cs)。[装备验证](Assets/Editor/Shared/EquipmentVerification.cs)覆盖熟练度领取、升级、重试与战斗快照。
 
 - 领取符合条件的 Daily Reward 后永久解锁装备，沿用既有独立奖励卡机制，不更改奖励系统。
 - Cat Home 展示森林猫咪、三个装备槽、真实最终属性及战力、方格背包，筛选 All、Helmet、Weapon、Equipment。没有容量售卖，Boss Stage 直接打开领取，Cat Home 不领熟练度，Dashboard 装备槽链接物品管理。

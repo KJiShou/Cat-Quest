@@ -44,7 +44,7 @@ if(!$SkipBuild) {
     }
     $editor=Join-Path $Staging "Assets/Editor"
     New-Item -ItemType Directory -Path $editor -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $project "Assets/Editor/CloudMobileBuild.cs"),(Join-Path $PSScriptRoot "CloudSmoke/CloudSmokeBuild.cs") -Destination $editor
+    Copy-Item -LiteralPath (Join-Path $project "Assets/Editor/Mobile/CloudMobileBuild.cs"),(Join-Path $PSScriptRoot "CloudSmoke/CloudSmokeBuild.cs") -Destination $editor
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "CloudSmoke/CloudSmokePlayer.cs") -Destination "$Staging/Assets"
     Get-ChildItem -LiteralPath (Join-Path $project "Assets/Packages/2D SD Monster Pack/Scripts") -Filter "*.cs" -File |
         Copy-Item -Destination "$Staging/Assets"

@@ -44,11 +44,11 @@
 
 | 编号 | 代码或资产 |
 |---|---|
-| 1、6 | [项目图集](../Assets/Art/PerformanceAtlases)、[四个场景资源入口](../Assets/Resources/Stages)、[Focus 训练场](../Assets/Scripts/UI/FocusScenePreview.cs)、[Boss 场景](../Assets/Scripts/UI/BossArenaPreview.cs) |
-| 2、11 | [奖励读取和旧记录兼容](../Assets/Scripts/Tasks/TaskService.Rewards.cs)、[Focus 观众数量缓存](../Assets/Scripts/Tasks/FocusController.cs)、[共享任务快照查询](../Assets/Scripts/Tasks/TaskService.cs) |
-| 3、4、7、8 | [任务列表可视区域](../Assets/Scripts/UI/TaskListViewport.cs)、[任务页生命周期](../Assets/Scripts/UI/TaskSystemUI.cs)、[Dashboard 任务卡](../Assets/Scripts/DashboardTaskUI.cs)、[月历与抽屉](../Assets/Scripts/UI/TaskCalendarUI.cs) |
-| 5、9、10 | [宠物通信](../Assets/Scripts/UI/CompanionHost.cs)、[前后台帧率](../Assets/Scripts/GameDataManager.cs)、[预览像素尺寸](../Assets/Scripts/UI/PreviewPixels.cs) |
-| 12–15 | [聊天气泡和草稿](../Assets/Scripts/AI/AiChatPage.cs)、[背包](../Assets/Scripts/UI/EquipmentPageUI.cs)、[排行榜](../Assets/Scripts/Leaderboard/LeaderboardPanelUI.cs)、[奖励文字](../Assets/Scripts/UI/RewardFlightUI.cs) |
+| 1、6 | [项目图集](../Assets/Art/PerformanceAtlases)、[四个场景资源入口](../Assets/Resources/Stages)、[Focus 训练场](../Assets/Scripts/Shared/UI/FocusScenePreview.cs)、[Boss 场景](../Assets/Scripts/Shared/UI/BossArenaPreview.cs) |
+| 2、11 | [奖励读取和旧记录兼容](../Assets/Scripts/Shared/Tasks/TaskService.Rewards.cs)、[Focus 观众数量缓存](../Assets/Scripts/Shared/Tasks/FocusController.cs)、[共享任务快照查询](../Assets/Scripts/Shared/Tasks/TaskService.cs) |
+| 3、4、7、8 | [任务列表可视区域](../Assets/Scripts/Shared/UI/TaskListViewport.cs)、[任务页生命周期](../Assets/Scripts/Shared/UI/TaskSystemUI.cs)、[Dashboard 任务卡](../Assets/Scripts/Shared/DashboardTaskUI.cs)、[月历与抽屉](../Assets/Scripts/Shared/UI/TaskCalendarUI.cs) |
+| 5、9、10 | [宠物通信](../Assets/Scripts/Desktop/Companion/CompanionHost.cs)、[前后台帧率](../Assets/Scripts/Shared/GameDataManager.cs)、[预览像素尺寸](../Assets/Scripts/Shared/UI/PreviewPixels.cs) |
+| 12–15 | [聊天气泡和草稿](../Assets/Scripts/Shared/AI/AiChatPage.cs)、[背包](../Assets/Scripts/Shared/UI/EquipmentPageUI.cs)、[排行榜](../Assets/Scripts/Shared/Leaderboard/LeaderboardPanelUI.cs)、[奖励文字](../Assets/Scripts/Shared/UI/RewardFlightUI.cs) |
 
 ## 功能与画面验收
 

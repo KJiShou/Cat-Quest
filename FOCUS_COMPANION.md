@@ -44,7 +44,7 @@ The Window root retains a `CanvasRenderer` required by its existing `CompanionRo
 
 - The generated executable is `Builds/Windows/CatQuest.exe`. Editor Pet Widget previews use that build, with the Editor remaining the session authority.
 
-[FocusController](Assets/Scripts/Tasks/FocusController.cs) owns timing and settlement. [CompanionHost](Assets/Scripts/UI/CompanionHost.cs) owns the companion connection. [Focus verification](Assets/Editor/FocusImplementationVerification.cs) exercises settlement boundaries and retries.
+[FocusController](Assets/Scripts/Shared/Tasks/FocusController.cs) owns timing and settlement. [CompanionHost](Assets/Scripts/Desktop/Companion/CompanionHost.cs) owns the companion connection. [Focus verification](Assets/Editor/Shared/FocusImplementationVerification.cs) exercises settlement boundaries and retries.
 
 ## Verification
 
@@ -58,7 +58,7 @@ Windows integration artifacts, screenshots, checks and logs are in Library/Focus
 
 Windows companions are launched with `-force-d3d11`. On the current Unity 6000.3.10f1 build, D3D12Core.dll crashes with 0xc0000005 during tool-window shutdown. D3D11 exits normally. This argument applies only to the child process, not the main application's graphics settings.
 
-`SpriteSkinShutdown` registers the 2D Animation 13.0.4 fallback-buffer cleanup on `Application.quitting`. The package allocates a static ComputeBuffer after scene load even without SpriteSkin instances, but only releases it through deformation-system cleanup. Our sprite-sequence companion does not create that owner. The workaround calls the package's existing idempotent `ClearFallbackBuffer` method. `Assets/Scripts/UI/link.xml` preserves that internal method in stripped builds. Recheck and remove the workaround when upgrading to a package that cleans up the fallback buffer itself.
+`SpriteSkinShutdown` registers the 2D Animation 13.0.4 fallback-buffer cleanup on `Application.quitting`. The package allocates a static ComputeBuffer after scene load even without SpriteSkin instances, but only releases it through deformation-system cleanup. Our sprite-sequence companion does not create that owner. The workaround calls the package's existing idempotent `ClearFallbackBuffer` method. `Assets/Scripts/Shared/UI/link.xml` preserves that internal method in stripped builds. Recheck and remove the workaround when upgrading to a package that cleans up the fallback buffer itself.
 
 ### Three-mode presentation and verification
 

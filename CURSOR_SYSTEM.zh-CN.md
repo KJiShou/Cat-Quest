@@ -21,7 +21,7 @@ PNG 以 Cursor 导入，启用 Read/Write，禁用 mipmaps 和压缩，先用 Ma
 
 来源为 [Kenney Cursor Pack](https://opengameart.org/content/cursor-pack-1)，CC0。原许可在 `Assets/Resources/Cursors/Kenney-License.txt`。这是用户选择的替代图，旧 SimpleCasualHand.png 及原包不改。之前参考为 `Prefabs/Prefabs_Component_UI_Etc/Tutorial_Focus_Icon_Hand.prefab`，换光标未改页面布局字体或按钮反馈。
 
-[AppCursor](Assets/Scripts/UI/AppCursor.cs) 处理悬停检测并恢复系统光标。
+[AppCursor](Assets/Scripts/Shared/UI/AppCursor.cs) 处理悬停检测并恢复系统光标。
 
 ## 手动视觉检查
 

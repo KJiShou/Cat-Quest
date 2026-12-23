@@ -13,7 +13,7 @@ Shared prefab: `Assets/Prefabs/Focus/FocusTrainingBattle.prefab`. The Focus scen
 
 `Assets/Animations/Focus/` contains `FocusTrainingLoop.anim`, `FocusIdle.anim`, `FocusTraining.controller` and `AcornFrames/`. Acorn frames are 512×512 with transparency, consistent custom pivot/pixels-per-unit and baked facing toward Ninja. Do not add a child Ninja Animator or Animation Events.
 
-[FocusTrainingBattle](Assets/Scripts/FocusTrainingBattle.cs) drives the training state and weapon effects.
+[FocusTrainingBattle](Assets/Scripts/Shared/FocusTrainingBattle.cs) drives the training state and weapon effects.
 
 ## Rebaking
 

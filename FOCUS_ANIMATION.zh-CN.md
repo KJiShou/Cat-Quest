@@ -13,7 +13,7 @@
 
 资源在 `Assets/Animations/Focus/`：`FocusTrainingLoop.anim`、`FocusIdle.anim`、`FocusTraining.controller` 及 `AcornFrames/`。每张 Acorn 帧为 512×512、透明背景、统一自定义 pivot 和 pixels-per-unit，朝向 Ninja 已烘焙进图片。不要另加 Ninja 子 Animator，也不需要 Animation Event。
 
-[FocusTrainingBattle](Assets/Scripts/FocusTrainingBattle.cs) 控制训练状态与武器表现。
+[FocusTrainingBattle](Assets/Scripts/Shared/FocusTrainingBattle.cs) 控制训练状态与武器表现。
 
 ## 重新烘焙
 

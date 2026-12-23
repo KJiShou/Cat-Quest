@@ -4,7 +4,7 @@
 
 Source: Cat Quest.pdf sections 4.4.8, 4.5.4, Tables 4.6-4.8, 4.5.5 and 4.6.4 (PDF pages 58, 62-67, 75).
 
-Equipment formulas and slot definitions live in [EquipmentRules](Assets/Scripts/Equipment/EquipmentRules.cs). [Equipment verification](Assets/Editor/EquipmentVerification.cs) covers mastery claims, upgrades, retries and battle snapshots.
+Equipment formulas and slot definitions live in [EquipmentRules](Assets/Scripts/Shared/Equipment/EquipmentRules.cs). [Equipment verification](Assets/Editor/Shared/EquipmentVerification.cs) covers mastery claims, upgrades, retries and battle snapshots.
 
 - Compatibility with the existing two independent Daily Reward cards: claiming either card unlocks equipment permanently. This implements first-Daily-Reward access without changing the established reward system.
 - Cat Home shows the forest/cat preview, three slots below it (weapon, armour, helmet), authoritative HP/ATK/DEF/ASPD values with separate gear bonuses and a Power badge, and a square inventory grid. Four filters: All, Helmet, Weapon, Equipment. No capacity or selling UI. Stage armour bars open claim dialogs directly on Boss. There are no claims in Cat Home. Dashboard slots show equipped gear and link to item management.

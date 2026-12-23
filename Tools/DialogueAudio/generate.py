@@ -20,7 +20,7 @@ def lines():
         name = objects[step['character']['fileID']]['displayName']
         assert name in ('Player', 'Master Loke'), name
         result.append(('player' if name == 'Player' else 'mentor', step['dialogueText']))
-    tutorial = (ROOT/'Assets/Scripts/UI/TutorialController.cs').read_text(encoding='utf-8-sig')
+    tutorial = (ROOT/'Assets/Scripts/Shared/UI/TutorialController.cs').read_text(encoding='utf-8-sig')
     # Dialogue lives in ordinary C# string literals; interpolate placeholders offline only.
     for match in re.finditer(r'\$?"((?:\\.|[^"\\])*)"', tutorial):
         value = json.loads('"'+match[1]+'"')
@@ -54,7 +54,7 @@ else:
     process = subprocess.run(['node',str(Path(__file__).with_name('render.cjs'))],input=json.dumps(items),text=True,check=True,capture_output=True,cwd=ROOT)
     print(process.stdout)
     # Only create missing metas. Existing GUIDs always survive regeneration.
-    targets = [OUT, ROOT/'Assets/Scripts/Settings/DialogueAudioLibrary.cs'] + list(OUT.glob('*.json')) + list(OUT.glob('*.wav'))
+    targets = [OUT, ROOT/'Assets/Scripts/Shared/Settings/DialogueAudioLibrary.cs'] + list(OUT.glob('*.json')) + list(OUT.glob('*.wav'))
     audio_template = (ROOT/'Assets/Audio/SFX/button_click.wav.meta').read_text()
     for target in targets:
         meta = Path(str(target)+'.meta')

@@ -45,7 +45,7 @@ The prior reference component was SimpleCasual's
 `Prefabs/Prefabs_Component_UI_Etc/Tutorial_Focus_Icon_Hand.prefab`. No page layout,
 typography or button feedback is changed by this cursor artwork substitution.
 
-[AppCursor](Assets/Scripts/UI/AppCursor.cs) handles hover detection and restores the system cursor.
+[AppCursor](Assets/Scripts/Shared/UI/AppCursor.cs) handles hover detection and restores the system cursor.
 
 ## Manual visual check
 

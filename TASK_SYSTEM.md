@@ -64,7 +64,7 @@ Escape, clicking outside, leaving the page, losing application focus or a task-d
 
 `Temp/verify-task-context-menu.request` runs targeted Play checks using the Task Tabs runner's isolated save and Editor restoration. Results/captures are in `Library/TaskContextMenuVerification/`; it does not author or repair assets.
 
-For Windows task storage, migration and backup, see the [storage guide](SQLITE_STORAGE.md) and [task command verification](Assets/Editor/SqliteTaskCommandVerification.cs).
+For Windows task storage, migration and backup, see the [storage guide](SQLITE_STORAGE.md) and [task command verification](Assets/Editor/Shared/SqliteTaskCommandVerification.cs).
 
 ## Rewards and daily goals
 
@@ -84,7 +84,7 @@ The existing two Daily Mission Rewards cards use Mission visuals and Claim/In Pr
 
 Each stage is claimable once daily. Bonuses scale/floor at claim level and do not consume base allowances. Todo and daily occurrences count, subtasks do not. Undo lowers unclaimed progress but keeps paid bonuses. Recompletion cannot pay twice. Local midnight resets goals without carrying unclaimed bonuses forward. End Early seconds count toward Focus goals, with displayed progress floored to minutes and legacy-minute fallback. Boss Tickets are paid when the mission is claimed and stay fixed across levels. A first-task Ticket paid automatically by an older build counts toward that day's first mission.
 
-For timer modes, settlement and retries, see the [Focus guide](FOCUS_COMPANION.md) and [executable checks](Assets/Editor/FocusImplementationVerification.cs).
+For timer modes, settlement and retries, see the [Focus guide](FOCUS_COMPANION.md) and [executable checks](Assets/Editor/Shared/FocusImplementationVerification.cs).
 
 ## Compatibility and level-up gifts
 

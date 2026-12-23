@@ -32,7 +32,7 @@ Todo 在安排日次日本地午夜开始逾期并显示红色。每日任务按
 
 删除确认显示任务名称，重复任务明确说明停止此任务及未来重复、保留已完成历史与奖励；List、Calendar 和右键菜单使用同一说明。长名称适度截短，确保操作后果始终可见。删标签仅解除当前关联，管理入口在 Settings。搜索匹配标题、描述、标签，难度和多标签筛选叠加。Today/Daily/Todo 数字表示完整集合而非筛选结果，Tags/History 无数字徽章。被筛选排除的新保存任务仍已保存，只清除选择。
 
-Windows 任务记录的保存、迁移与备份见[存储指南](SQLITE_STORAGE.md)和[任务命令验证](Assets/Editor/SqliteTaskCommandVerification.cs)。
+Windows 任务记录的保存、迁移与备份见[存储指南](SQLITE_STORAGE.md)和[任务命令验证](Assets/Editor/Shared/SqliteTaskCommandVerification.cs)。
 
 ## 奖励与每日目标
 
@@ -52,7 +52,7 @@ Dashboard 显示真实姓名、等级、等级内经验、装备及权威属性�
 
 每阶段每日领取一次，按领取等级缩放取整，不占基础额度。普通和每日任务都算，子任务不单独算。撤销减少未领取进度，保留已领奖励。午夜重置且不结转未领取奖励。End Early 秒数计入专注目标，显示完整分钟并兼容旧分钟记录。Boss Ticket 随各档 Claim 发放，张数不随等级变化。旧版当天已自动发放的首任务票计入第一档。
 
-计时模式、结算与重试见[专注指南](FOCUS_COMPANION.zh-CN.md)和[可执行检查](Assets/Editor/FocusImplementationVerification.cs)。
+计时模式、结算与重试见[专注指南](FOCUS_COMPANION.zh-CN.md)和[可执行检查](Assets/Editor/Shared/FocusImplementationVerification.cs)。
 
 ## 兼容与升级赠礼
 

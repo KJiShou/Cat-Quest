@@ -244,16 +244,24 @@ flowchart TD
 
 | Path | Responsibility |
 | --- | --- |
-| [`Assets/Scripts/Tasks`](Assets/Scripts/Tasks) | SQLite commands/repository, legacy migration, rewards and Focus statistics |
-| [`Assets/Scripts/Battle`](Assets/Scripts/Battle) | Deterministic battle rules and battle presentation helpers |
-| [`Assets/Scripts/Equipment`](Assets/Scripts/Equipment) | Equipment definitions, stats and character aura presentation |
-| [`Assets/Scripts/UI`](Assets/Scripts/UI) | Page presenters, navigation, shared feedback, tutorial and Companion |
-| [`Assets/Scripts/AI`](Assets/Scripts/AI) | Chat, proposal review, authorization and protected local AI storage |
-| [`Assets/Scripts/Account`](Assets/Scripts/Account) / [`Leaderboard`](Assets/Scripts/Leaderboard) | Optional account publication and ranking reads |
-| [`Assets/Scripts/Settings`](Assets/Scripts/Settings) | Settings, sound and Windows Focus notifications |
+| [Shared](Assets/Scripts/Shared) | Platform capabilities, player data, shared UI and game rules |
+| [Shared/Cloud](Assets/Scripts/Shared/Cloud) | Cloud saves, conflict resolution and transfer between devices |
+| [Desktop](Assets/Scripts/Desktop) | Desktop Google login, Pet Widget host and toggle |
+| [Desktop/Windows](Assets/Scripts/Desktop/Windows) | Companion window, reminders, updater, file picker and protected AI storage |
+| [Desktop/macOS](Assets/Scripts/Desktop/macOS) | Native Pet Widget bridge |
+| [Mobile](Assets/Scripts/Mobile) | Android and iOS sign-in and callbacks for the shared account controller |
+| [`Assets/Scripts/Shared/Tasks`](Assets/Scripts/Shared/Tasks) | SQLite commands/repository, legacy migration, rewards and Focus statistics |
+| [`Assets/Scripts/Shared/Battle`](Assets/Scripts/Shared/Battle) | Deterministic battle rules and battle presentation helpers |
+| [`Assets/Scripts/Shared/Equipment`](Assets/Scripts/Shared/Equipment) | Equipment definitions, stats and character aura presentation |
+| [`Assets/Scripts/Shared/UI`](Assets/Scripts/Shared/UI) | Page presenters, navigation, shared feedback and tutorial |
+| [`Assets/Scripts/Shared/AI`](Assets/Scripts/Shared/AI) | Chat, proposal review and connection state |
+| [`Assets/Scripts/Shared/Account`](Assets/Scripts/Shared/Account) / [`Leaderboard`](Assets/Scripts/Shared/Leaderboard) | Optional account publication and ranking reads |
+| [`Assets/Scripts/Shared/Settings`](Assets/Scripts/Shared/Settings) | Settings, sound and the Focus notification coordinator |
 | [`Assets/Prefabs`](Assets/Prefabs) / [`Assets/Scenes`](Assets/Scenes) | Editable authored UI and application scenes |
 | [`Assets/Editor`](Assets/Editor) | Project verification and scoped Editor tools |
 | [`Firebase`](Firebase) / [`Tools`](Tools) | Cloud setup/rules and supporting verification/audio tools |
+
+The [Editor tools](Assets/Editor) use the same Shared, Desktop and Mobile folders. Keep native plug-ins in [Assets/Plugins](Assets/Plugins) with their Unity import settings. The folders group responsibilities within the existing assemblies. Use the existing platform guards and `AppPlatform` checks for availability. When moving a Unity asset, move its `.meta` file with it.
 
 `GameDataManager` owns the shared `SqlitePlayerService` and `IPlayerRepository`. `PlayerData` and the legacy JSON service remain for migration, compatibility and complete transfer models, not routine full-save writes. Mutations validate and persist before publishing successful state changes. UI animations, AI responses and Companion messages are not authoritative reward sources.
 

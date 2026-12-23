@@ -44,11 +44,11 @@ Memory totals are in MiB. Unity's Texture Memory counter includes estimates for 
 
 | Findings | Code and assets |
 |---|---|
-| 1, 6 | [Project sprite atlases](../Assets/Art/PerformanceAtlases) · [Four stage resource entries](../Assets/Resources/Stages) · [Focus training preview](../Assets/Scripts/UI/FocusScenePreview.cs) · [Boss arena preview](../Assets/Scripts/UI/BossArenaPreview.cs) |
-| 2, 11 | [Reward queries and legacy records](../Assets/Scripts/Tasks/TaskService.Rewards.cs) · [Focus spectator count cache](../Assets/Scripts/Tasks/FocusController.cs) · [Shared task query snapshots](../Assets/Scripts/Tasks/TaskService.cs) |
-| 3, 4, 7, 8 | [Task list viewport](../Assets/Scripts/UI/TaskListViewport.cs) · [Tasks page lifecycle](../Assets/Scripts/UI/TaskSystemUI.cs) · [Dashboard task cards](../Assets/Scripts/DashboardTaskUI.cs) · [Calendar and date drawer](../Assets/Scripts/UI/TaskCalendarUI.cs) |
-| 5, 9, 10 | [Companion communication](../Assets/Scripts/UI/CompanionHost.cs) · [Foreground and background frame rates](../Assets/Scripts/GameDataManager.cs) · [Preview pixel dimensions](../Assets/Scripts/UI/PreviewPixels.cs) |
-| 12–15 | [Chat bubbles and drafts](../Assets/Scripts/AI/AiChatPage.cs) · [Inventory](../Assets/Scripts/UI/EquipmentPageUI.cs) · [Leaderboard](../Assets/Scripts/Leaderboard/LeaderboardPanelUI.cs) · [Reward labels](../Assets/Scripts/UI/RewardFlightUI.cs) |
+| 1, 6 | [Project sprite atlases](../Assets/Art/PerformanceAtlases) · [Four stage resource entries](../Assets/Resources/Stages) · [Focus training preview](../Assets/Scripts/Shared/UI/FocusScenePreview.cs) · [Boss arena preview](../Assets/Scripts/Shared/UI/BossArenaPreview.cs) |
+| 2, 11 | [Reward queries and legacy records](../Assets/Scripts/Shared/Tasks/TaskService.Rewards.cs) · [Focus spectator count cache](../Assets/Scripts/Shared/Tasks/FocusController.cs) · [Shared task query snapshots](../Assets/Scripts/Shared/Tasks/TaskService.cs) |
+| 3, 4, 7, 8 | [Task list viewport](../Assets/Scripts/Shared/UI/TaskListViewport.cs) · [Tasks page lifecycle](../Assets/Scripts/Shared/UI/TaskSystemUI.cs) · [Dashboard task cards](../Assets/Scripts/Shared/DashboardTaskUI.cs) · [Calendar and date drawer](../Assets/Scripts/Shared/UI/TaskCalendarUI.cs) |
+| 5, 9, 10 | [Companion communication](../Assets/Scripts/Desktop/Companion/CompanionHost.cs) · [Foreground and background frame rates](../Assets/Scripts/Shared/GameDataManager.cs) · [Preview pixel dimensions](../Assets/Scripts/Shared/UI/PreviewPixels.cs) |
+| 12–15 | [Chat bubbles and drafts](../Assets/Scripts/Shared/AI/AiChatPage.cs) · [Inventory](../Assets/Scripts/Shared/UI/EquipmentPageUI.cs) · [Leaderboard](../Assets/Scripts/Shared/Leaderboard/LeaderboardPanelUI.cs) · [Reward labels](../Assets/Scripts/Shared/UI/RewardFlightUI.cs) |
 
 ## Functional and visual verification
 
