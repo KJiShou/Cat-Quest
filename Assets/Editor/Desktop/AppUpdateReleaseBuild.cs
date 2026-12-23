@@ -13,7 +13,10 @@ using UnityEngine;
     const string RequestPath = "Temp/build-app-release.request";
     static AppUpdateReleaseBuild() { EditorApplication.update += Poll; }
     // Both batch targets reuse the same checks as the existing Editor build requests.
-    public static void BuildDesktopBatch()
+    public static void BuildDesktopBatch() => BuildDesktop(false);
+    public static void BuildWindowsVerificationBatch() => BuildDesktop(true);
+
+    static void BuildDesktop(bool verification)
     {
         if (!Application.isBatchMode) throw new InvalidOperationException("Use Unity -batchmode.");
         string expected = Environment.GetEnvironmentVariable("CATQUEST_UNITY_VERSION");
@@ -26,6 +29,11 @@ using UnityEngine;
         if (string.IsNullOrEmpty(output) || !Path.IsPathRooted(output) || Directory.Exists(output))
             throw new InvalidOperationException("Set CATQUEST_BUILD_DIR to a new absolute directory.");
         var request = new Request { version = PlayerSettings.bundleVersion, outputDirectory = output };
+        if (verification) {
+            if (mac) throw new InvalidOperationException("Select Win64 for the isolated verification build.");
+            request.development = true;
+            request.verificationProductName = "CatQuest SQLite Verification Pet";
+        }
         string path = mac ? "Temp/build-mac.request" : RequestPath;
         string result = Path.ChangeExtension(path, "result");
         Directory.CreateDirectory("Temp");

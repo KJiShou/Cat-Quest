@@ -2,7 +2,7 @@ using System;
 using System.Threading.Tasks;
 
 // A value-type record stays with the existing SQLite profile and backup snapshot.
-// Only the local Mac player awards points. Other builds preserve this field.
+// Local play credits the profile directly. A shared save uses the server's receipts.
 [Serializable]
 public struct PetBond {
     public bool initialized;
@@ -63,7 +63,9 @@ public sealed partial class SqlitePlayerService {
         string today = TaskService.DateKey(clock.LocalNow);
         return ExecuteCommandAsync(tx => {
             var profile = tx.Read<PlayerData>(PlayerRecordKind.Profile, "profile");
-            LoadBond(profile, tx);
+            // An older server rejects this command and would block the entire offline journal.
+            if (CloudEnabled && cloud.petBondVersion < 1) return false;
+            if (!CloudEnabled) LoadBond(profile, tx);
             if (!profile.petBond.Touch(today, id)) return false;
             tx.Put(PlayerRecordKind.Profile, profile);
             return true;

@@ -18,7 +18,7 @@ public sealed class CloudRow
 [Serializable]
 public sealed class CloudRequest
 {
-    public string action, epoch, id, command, day, cursor, stage, code, zone, conflict, choice, json;
+    public string action, epoch, id, command, day, cursor, stage, code, zone, conflict, choice, json, petUtc;
     public int rev, page;
     public List<CloudRow> rows;
     public static CloudRequest Push(string command, CloudBinding state) => new CloudRequest {
@@ -32,7 +32,7 @@ public sealed class CloudReply
 {
     public bool unlocked, more, accepted;
     public string message, epoch, zone, serverUtc, timer, battle, cursor;
-    public int rev, offset;
+    public int rev, offset, petBondVersion;
     public List<CloudRow> rows;
 }
 
@@ -40,13 +40,13 @@ public sealed class CloudReply
 public sealed class CloudBinding
 {
     public string owner, epoch, zone, timer, battle;
-    public int rev, offset;
+    public int rev, offset, petBondVersion;
     public bool enabled, changedWhilePaused;
     public CloudBinding Copy() => (CloudBinding)MemberwiseClone();
     public void Accept(CloudReply reply)
     {
         epoch = reply.epoch; rev = reply.rev; zone = reply.zone; offset = reply.offset;
-        timer = reply.timer; battle = reply.battle;
+        timer = reply.timer; battle = reply.battle; petBondVersion = reply.petBondVersion;
     }
 }
 [Serializable]

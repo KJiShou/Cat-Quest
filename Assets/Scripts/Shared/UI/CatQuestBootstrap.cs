@@ -12,6 +12,7 @@ public sealed class CatQuestBootstrap : MonoBehaviour
         else
         {
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (WindowsFocusNotificationSink.WakeResident()) { Application.Quit(); return; }
             MainWindowSize.Install();
             Application.targetFrameRate = Application.isFocused ? 60 : 30;
 #endif

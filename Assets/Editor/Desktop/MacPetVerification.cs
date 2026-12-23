@@ -1,4 +1,4 @@
-#if UNITY_EDITOR_OSX
+#if UNITY_EDITOR_OSX || UNITY_EDITOR_WIN
 using System;
 using System.IO;
 using System.Threading.Tasks;
@@ -16,6 +16,10 @@ public static class MacPetVerification {
         string folder = Path.GetFullPath("Library/MacPetVerification/" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try {
+            Check(CompanionHost.PreferDesktopPet(-1, false), "New Windows player prefers the desktop pet");
+            Check(!CompanionHost.PreferDesktopPet(-1, true), "Legacy widget setting retains the training window");
+            Check(CompanionHost.PreferDesktopPet(1, true) && !CompanionHost.PreferDesktopPet(0, false),
+                "Explicit widget selection wins");
             var b = new PetBond();
             b.Inherit(100, 6000);
             b.Inherit(0, 0);

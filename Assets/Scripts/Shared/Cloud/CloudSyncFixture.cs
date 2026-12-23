@@ -17,7 +17,7 @@ public static partial class CloudSyncFixture
         public string Owner { get; set; } = "emulator-player";
         public int Requests;
         public long BytesSent,BytesReceived;
-        public bool Offline, DropReply;
+        public bool Offline, DropReply, LegacyServer;
         public TaskCompletionSource<bool> PullArrived, ReleasePull;
         readonly HttpClient client = new HttpClient(new HttpClientHandler { UseProxy=false, AllowAutoRedirect=false });
         public Wire(string token) { client.DefaultRequestHeaders.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",token); }
@@ -33,6 +33,7 @@ public static partial class CloudSyncFixture
             Interlocked.Add(ref BytesReceived,Encoding.UTF8.GetByteCount(data));
             var result=JsonUtility.FromJson<CloudReply>(data);
             if (!response.IsSuccessStatusCode) throw new CloudFailure(result.message ?? "HTTP failure for "+request.command,(long)response.StatusCode);
+            if (LegacyServer) result.petBondVersion = 0;
             if(request.action=="pull" && PullArrived?.TrySetResult(true)==true)
                 await ReleasePull.Task;
             if (DropReply && request.action=="push") { DropReply=false; throw new CloudFailure("Lost acknowledgement."); }
@@ -75,7 +76,13 @@ public static partial class CloudSyncFixture
             var call=new QuestTask {title="Call"};
             call.tagIds.Add(mobileTag);
             var mobileId=Success(await b.UpsertAsync(call,Array.Empty<string>()));
-            await a.EnableCloudAsync(await a.CompareCloudAsync(),true,false);
+            // Model an account originally uploaded before the pet was introduced.
+            var original = await a.CompareCloudAsync();
+            var seed = original.LocalRows.Single(row => row.kind == "Profile");
+            var legacy = seed.Read<PlayerData>();
+            legacy.petBond = default;
+            seed.json = JsonUtility.ToJson(legacy);
+            await a.EnableCloudAsync(original,true,false);
             int calls=wire.Requests;
             wire.Owner="different-account";
             Check(!await a.SyncCloudAsync() && wire.Requests==calls,"wrong account blocked before network access");
@@ -84,10 +91,36 @@ public static partial class CloudSyncFixture
             var preview=await b.CompareCloudAsync();
             Check(preview.RequiresChoice && preview.Importable(false).Any(r=>r.id==mobileId),"import preview");
             await b.EnableCloudAsync(preview,false,true);
+            Check(!b.Bond.initialized && b.CloudRefreshNeeded, "legacy cloud profile requests history");
+            await Sync(b);
             await Sync(a);
+            Check(a.Bond.initialized && a.Bond.Equals(b.Bond) && !b.CloudRefreshNeeded,
+                "client backfill installs the same initialized profile on both devices");
             Check(Success(await a.GetTaskAsync(mobileId))?.title=="Call","selective import");
             Check(Success(await a.GetTaskAsync(mobileId)).tagIds.Single()==desktopTag &&
                 a.TaskSnapshot.tags.All(t=>t.id!=mobileTag),"import reuses the master's tag");
+            wire.LegacyServer=true;
+            await Sync(a);
+            Check(!Success(await a.PetTouchAsync("unsupported")) && a.CloudPending==0,
+                "old servers cannot strand a touch in front of offline work");
+            wire.LegacyServer=false;
+            await Sync(a);
+            var savedTime=clock.Now;
+            clock.Now=DateTime.UtcNow.Date.AddDays(-4).AddHours(8);
+            wire.Offline=true;
+            for(int i=0;i<3;i++) {
+                Check(Success(await a.PetTouchAsync("win-"+i)),"Windows offline touch");
+                clock.Now=clock.Now.AddSeconds(3);
+                Check(Success(await b.PetTouchAsync("mac-"+i)),"Mac offline touch");
+                clock.Now=clock.Now.AddSeconds(3);
+            }
+            Check(a.CloudPending==3 && b.CloudPending==3,"two local touch journals");
+            wire.Offline=false;
+            wire.DropReply=true;
+            Check(!await a.SyncCloudAsync() && a.CloudPending==3,"lost touch acknowledgement");
+            await Sync(a); await Sync(b); await Sync(a);
+            Check(a.Bond.points==5 && a.Bond.Equals(b.Bond) && a.Bond.touches==5,"shared daily touch quota");
+            clock.Now=savedTime;
             Success(await a.RenamePlayerAsync("Pip"));
             Success(await b.RenamePlayerAsync("Tom"));
             await Sync(a); await Sync(b);
@@ -157,6 +190,8 @@ public static partial class CloudSyncFixture
             clock.Now=clock.Now.AddMinutes(25);
             Success(await b.FinishFocusAsync(sid,1500,false)); await Sync(b); await Sync(a);
             Check(a.Tickets==1 && b.Tickets==1,"single focus payment");
+            Check(a.Bond.points==24 && a.Bond.Equals(b.Bond) && a.Bond.Rank==1,
+                "five touches, five settled tasks and 25 minutes of shared focus");
             wire.PullArrived=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             wire.ReleasePull=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var oldPoll=Sync(a);

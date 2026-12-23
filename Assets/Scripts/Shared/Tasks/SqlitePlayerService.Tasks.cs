@@ -192,7 +192,7 @@ public sealed partial class SqlitePlayerService
                 var rewardDay = SqlRewardDay(tx, today);
                 TaskService.CatLevel(profile.experience, out int level, out _, out _);
                 var amount = CloudEnabled ? default : SqlTaskAllowance(task.difficulty, rewardDay, level);
-#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
                 if (!CloudEnabled) {
                     LoadBond(profile, tx);
                     profile.petBond.AwardTask();

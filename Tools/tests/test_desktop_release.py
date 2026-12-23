@@ -164,10 +164,14 @@ class DesktopRelease(unittest.TestCase):
 
     def test_package_checks_use_embedded_windows_identity(self):
         package = self.r.folder / "fixture.zip"
-        for development, configured in [(True, True), (False, False), (False, True)]:
+        for development, configured, pet in [
+            (True, True, True), (False, False, True), (False, True, False), (False, True, True)
+        ]:
             with zipfile.ZipFile(package, "w") as z:
                 for name in ["CatQuest.exe", "CatQuestUpdater.exe", "UnityPlayer.dll"]:
                     z.writestr(name, b"fixture")
+                if pet:
+                    z.writestr("CatQuest_Data/Plugins/x86_64/CatQuestWindowsPet.dll", b"fixture")
                 z.writestr(
                     "catquest-build.json",
                     json.dumps(
@@ -179,7 +183,7 @@ class DesktopRelease(unittest.TestCase):
                     ),
                 )
                 z.writestr("catquest-package.json", json.dumps(dict(version=self.r.version, sqlite=True)))
-            if development or not configured:
+            if development or not configured or not pet:
                 with self.assertRaises(ValueError):
                     tool.check_windows(package, self.r.version)
             else:

@@ -26,6 +26,9 @@ public sealed class AppUpdateBuild : IPostprocessBuildWithReport
         string sqlite=Path.Combine(data,"Plugins","x86_64","gilzoide-sqlite-net.dll");
         if(!File.Exists(sqlite))throw new BuildFailedException("The Windows build is missing its x86_64 SQLite native dependency.");
         CatQuest.Updates.UpdateRules.ValidateX64NativeLibrary(sqlite);
+        string pet = Path.Combine(data, "Plugins", "x86_64", "CatQuestWindowsPet.dll");
+        if (!File.Exists(pet)) throw new BuildFailedException("Missing Windows desktop pet. Run python Tools/WindowsPet/build.py.");
+        CatQuest.Updates.UpdateRules.ValidateX64NativeLibrary(pet);
         File.Copy(Path.GetFullPath("SQLITE_THIRD_PARTY_NOTICES.txt"),Path.Combine(output,"SQLITE_THIRD_PARTY_NOTICES.txt"),true);
         string script=Path.GetFullPath("Tools/Updater/Build-Updater.ps1");
         var start=new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \""+script+"\" -OutputDirectory \""+output+"\"") {UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};

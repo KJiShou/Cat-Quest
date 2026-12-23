@@ -791,15 +791,30 @@ public static class SettingsPlayVerification
             var popup = ui.settingsPage.transform.Find("Popup");
             Layout(ui, size);
             Check(!preload.isOn && !legacy.preloadPetWidget, "Pet preload defaults off for new and older settings.");
+            var modeRow = (RectTransform)popup.Find("PetWidgetMode");
+            var modes = modeRow.GetComponentsInChildren<Button>();
+            Check(modes.Length == 2 && !CompanionHost.Ensure().DesktopMode,
+                "Isolated settings fixture starts with the legacy training window.");
+            Click(modes[0]);
+            yield return .25;
+            Check(CompanionHost.Ensure().DesktopMode && !preload.gameObject.activeInHierarchy
+                && !CompanionHost.Ensure().IsOpen && modes[1].FindSelectableOnDown() == ui.accountButton,
+                "Desktop mode hides preload, skips its keyboard target and leaves the widget closed.");
+            Capture("desktop-pet-" + suffix);
+            yield return .15;
+            Click(modes[1]);
+            yield return .25;
+            Check(!CompanionHost.Ensure().DesktopMode && preload.gameObject.activeInHierarchy,
+                "Training mode restores the preload control.");
             var preloadRow = (RectTransform)preload.transform.parent;
             var preloadLabel = preloadRow.GetComponentInChildren<TMP_Text>();
             var preloadVisual = preload.GetComponent<SettingsToggleVisual>();
             var preloadBounds = Bounds((RectTransform)preload.transform);
             var updatesBounds = Bounds((RectTransform)popup.Find("AppUpdates"));
             var taskTabBounds = Bounds((RectTransform)popup.Find("DefaultTaskTab"));
-            Check(!preloadLabel.isTextOverflowing && Bounds(preloadRow).xMax < updatesBounds.xMin
-                && Bounds(preloadRow).yMin > taskTabBounds.yMax && updatesBounds.yMin > taskTabBounds.yMax,
-                "Preferences and management actions occupy distinct columns above task defaults.");
+            Check(!preloadLabel.isTextOverflowing && Bounds(modeRow).xMax < Bounds(preloadRow).xMin
+                && Bounds(preloadRow).yMin > taskTabBounds.yMax && updatesBounds.yMin > Bounds(preloadRow).yMax,
+                "Widget modes and preload share the row below Updates and above task defaults.");
             Check(Bounds((RectTransform)ui.exportBackup.transform).yMin > updatesBounds.yMax
                 && taskTabBounds.yMin > Bounds((RectTransform)popup.Find("DashboardRanking")).yMax,
                 "Updates follows backup actions and task defaults precede dashboard settings.");
@@ -823,7 +838,7 @@ public static class SettingsPlayVerification
                 && Mathf.Abs(preloadVisual.handle.anchoredPosition.x + preloadVisual.travel) < .5f,
                 "Rapid preload toggles settle off without moving the hit area.");
             Stable(preloadBounds, preload);
-            var leftRows = new[] { "Alarm_Group(Clone)", "Sound_Group(Clone)", "Music_Group(Clone)", "ReduceMotion", row.name, preloadRow.name }
+            var leftRows = new[] { "Alarm_Group(Clone)", "Sound_Group(Clone)", "Music_Group(Clone)", "ReduceMotion", row.name, modeRow.name }
                 .Select(name => Bounds((RectTransform)popup.Find(name))).ToArray();
             for (int i = 1; i < leftRows.Length; i++)
                 Check(Mathf.Abs(leftRows[i].xMin - leftRows[0].xMin) < 1 && leftRows[i - 1].yMin > leftRows[i].yMax,
@@ -833,7 +848,8 @@ public static class SettingsPlayVerification
                 && !Bounds(row).Overlaps(Bounds((RectTransform)popup.Find("DashboardRanking"))),
                 "Both switches clear the music percentage label and the ranking.");
             Check(toggle.FindSelectableOnUp() == motion && motion.FindSelectableOnDown() == toggle
-                && toggle.FindSelectableOnDown() == preload && preload.FindSelectableOnDown() == ui.accountButton,
+                && toggle.FindSelectableOnDown() == modes[0] && modes[0].FindSelectableOnDown() == modes[1]
+                && modes[1].FindSelectableOnDown() == preload && preload.FindSelectableOnDown() == ui.accountButton,
                 "Keyboard navigation follows the preference switches before the management actions.");
             var visual = toggle.GetComponent<SettingsToggleVisual>();
             var bounds = Bounds((RectTransform)toggle.transform);

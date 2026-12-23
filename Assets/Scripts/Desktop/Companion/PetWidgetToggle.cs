@@ -8,6 +8,7 @@ public sealed class PetWidgetToggle : MonoBehaviour
     Toggle toggle; CompanionHost host;
     CanvasGroup visibility;
     bool displayedAccess, displayedOpen;
+    string displayedError;
     public TMP_Text notice;
     public Image frame; public RectTransform handle; public Sprite onSprite,offSprite;
     public Color onColor = new Color32(38,112,216,255);
@@ -26,9 +27,14 @@ public sealed class PetWidgetToggle : MonoBehaviour
         visibility.blocksRaycasts=unlocked;
         toggle.interactable=unlocked;
     }
-    void Change(bool value) { host.SetEnabled(value); if(notice && !string.IsNullOrEmpty(host.Error)) notice.text=host.Error; }
+    void Change(bool value) { host.SetEnabled(value); ShowError(); }
+    void ShowError() {
+        displayedError = host.Error;
+        if (notice && !string.IsNullOrEmpty(displayedError)) notice.text = displayedError;
+    }
     void Update() {
         if(!host) return;
+        if (host.Error != displayedError) ShowError();
         bool unlocked=host.IsUnlocked, open=host.IsOpen;
         if (unlocked!=displayedAccess) RefreshAccess(unlocked);
         if (open!=displayedOpen || toggle.isOn!=open) RefreshState(open);

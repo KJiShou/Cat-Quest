@@ -135,7 +135,7 @@ public sealed partial class SqlitePlayerService
             var reward = CloudEnabled ? default : TaskService.FocusRewardsForSeconds(duration, day.focusMinutes, day.focusTickets, level);
             if (CloudEnabled) { eligible = 0; tickets = 0; }
             var profile = tx.Read<PlayerData>(PlayerRecordKind.Profile, "profile"); SqlAddRewards(profile, reward);
-#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             if (!CloudEnabled) {
                 LoadBond(profile, tx);
                 profile.petBond.Focus(today, duration);
@@ -181,7 +181,7 @@ public sealed partial class SqlitePlayerService
                 profile.tagsInitialized = true;
             }
             bool initializeBond = false;
-#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             initializeBond = !CloudEnabled && !profile.petBond.initialized && tx is IPetHistory;
             if (initializeBond) LoadBond(profile, tx);
 #endif

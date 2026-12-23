@@ -170,7 +170,7 @@ public sealed partial class SqlitePlayerRepository
             TrackIndependentImport(database);
             foreach (var map in SqlitePlayerSchema.Mappings) database.Execute("DELETE FROM " + SqlitePlayerSchema.Table(map.Kind));
             database.Execute("UPDATE cq_totals SET taskCount=0,focusSeconds=0");
-#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             if (!data.petBond.initialized)
                 data.petBond.Inherit(data.history.LongCount(h => !h.revoked),
                     data.focusSessions.Where(s => s.status == FocusSessionStatus.Completed || s.status == FocusSessionStatus.EndedEarly)

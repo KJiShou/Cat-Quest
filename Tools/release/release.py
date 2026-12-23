@@ -102,7 +102,10 @@ def check_windows(package, version):
         )
         require(
             z.testzip() is None
-            and {"CatQuest.exe", "CatQuestUpdater.exe", "UnityPlayer.dll"} <= set(z.namelist()),
+            and {
+                "CatQuest.exe", "CatQuestUpdater.exe", "UnityPlayer.dll",
+                "CatQuest_Data/Plugins/x86_64/CatQuestWindowsPet.dll",
+            } <= set(z.namelist()),
             "Incomplete Windows package",
         )
 

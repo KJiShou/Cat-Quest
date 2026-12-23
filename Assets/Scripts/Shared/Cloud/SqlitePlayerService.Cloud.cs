@@ -12,6 +12,15 @@ public sealed partial class SqlitePlayerService
     SqlitePlayerRepository CloudStore => repository as SqlitePlayerRepository;
     public ICloudTransport CloudTransport { get; set; }
     public bool CloudEnabled => cloud.enabled;
+    bool RequiresPetBondInitialization {
+        get {
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            return CloudEnabled && cloud.petBondVersion > 0 && !Bond.initialized;
+#else
+            return false;
+#endif
+        }
+    }
     public string CloudOwner => cloud.owner;
     public string CloudZone => cloud.zone;
     public bool CloudBusy => cloudNetwork.CurrentCount == 0;
@@ -98,6 +107,8 @@ public sealed partial class SqlitePlayerService
             return CloudError<T>("Sign in and connect to use this action.");
         var op = CloudRequest.Push(name,cloud);
         op.day = TaskService.DateKey(clock.LocalNow);
+        if (name == nameof(PetTouchAsync))
+            op.petUtc = clock.UtcNow.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
         var result = await repository.ExecuteAsync(tx => {
             SqlitePlayerRepository.StartCapture(tx,op,online);
             var value = command(tx);
@@ -158,23 +169,31 @@ public sealed partial class SqlitePlayerService
                 CloudMessage="Syncing remaining changes...";
                 return false;
             }
+            bool initializingBond = false;
             while (true) {
                 var reply = await CloudCall(new CloudRequest { action="pull", epoch=cloud.epoch, rev=cloud.rev });
                 if (reply.epoch!=cloud.epoch || reply.rev<cloud.rev) throw new CloudFailure("Save changed. Review both saves.");
                 await commands.WaitAsync();
                 try {
                     if (closed || !acceptingCommands || (await ReadCloudState()).count>0) return false;
-                    if (reply.rev!=cloud.rev || reply.offset!=cloud.offset) {
+                    if (reply.rev!=cloud.rev || reply.offset!=cloud.offset || reply.petBondVersion!=cloud.petBondVersion) {
                         var next = cloud.Copy(); next.Accept(reply);
                         await InstallCloud(next,reply.rows ?? new List<CloudRow>(),false);
                     }
-                    if (!reply.more) {
+                    if (reply.more) continue;
+                    // Request backfill only after the entire feed. If another client already
+                    // initialized this profile, its revision will arrive on the next pull.
+                    if (!RequiresPetBondInitialization || initializingBond) {
                         CloudRefreshNeeded = false;
                         CloudSaveChanged = false;
                         CloudMessage = CloudConflicts.Count>0 ? "Review conflicting changes." : "Up to date";
                         return true;
                     }
                 } finally { commands.Release(); }
+                initializingBond = true;
+                // Pull again, including any concurrent edits. Never install a single push out of order.
+                var init = await CloudCall(CloudRequest.Push("InitializePetBond",cloud));
+                if (!init.accepted || init.epoch!=cloud.epoch) throw new CloudFailure("Save changed. Review both saves.");
             }
         } catch (CloudFailure ex) {
             if (ex.Status==409 && ex.Message.Contains("active save")) CloudSaveChanged=true;

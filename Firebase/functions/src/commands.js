@@ -3,6 +3,7 @@ import { requireThat, checkRecord, parse, merge, key, zoneOffset, members, occur
 import { changeZone, complete, carryCompletion, focus } from './rewards.js';
 import { economy, onlineCommands } from './economy.js';
 import { fits } from './combat.js';
+import { initializeBond, touch } from './petBond.js';
 
 export function readRows(data) {
   requireThat(Array.isArray(data) && data.length<=375);
@@ -129,6 +130,12 @@ export async function apply(ctx,op) {
   if(op.command==='resolve') return resolve(ctx,op);
   const rows=readRows(op.rows);
   if(onlineCommands.has(op.command)) return economy(ctx,op.command,rows);
+  if(op.command==='InitializePetBond' || op.command==='PetTouchAsync') {
+    const profile=await initializeBond(ctx);
+    if(op.command==='PetTouchAsync') return touch(ctx,op,rows,profile);
+    return;
+  }
+  if(['CompleteAsync','UndoCompletionAsync','FinishFocusAsync'].includes(op.command)) await initializeBond(ctx);
   if(op.command==='CompleteAsync' || op.command==='UndoCompletionAsync') {
     const receipt=rows.find(r=>r.kind==='History');
     requireThat(receipt?.value);

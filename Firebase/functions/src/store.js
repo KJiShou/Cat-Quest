@@ -9,7 +9,7 @@ const opId = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
 const visible = kind => kinds.has(kind) || kind==='Conflicts';
 const docFor = (ref,kind,id) => ref.collection('records').doc(hash(key(kind,id)));
 const newMeta = () => ({epoch:'',rev:0,zone:'UTC',zones:[],timer:'',battle:''});
-const publicState = (meta,now) => ({unlocked:true,epoch:meta.epoch,rev:meta.rev,zone:meta.zone,
+const publicState = (meta,now) => ({unlocked:true,petBondVersion:1,epoch:meta.epoch,rev:meta.rev,zone:meta.zone,
   offset:zoneOffset(meta.zone,now),timer:meta.timer||'',battle:meta.battle||'',serverUtc:new Date(now).toISOString()});
 function wire({kind,id,json,removed}) { return {kind,id,json:removed?'':json}; }
 function current(meta,req) {
@@ -50,6 +50,21 @@ function context(db,tx,ref,meta,now) {
     meta,now,conflictIndex:0,
     zoneAt(at) {
       return meta.zones.findLast(z=>z.at<=at)?.zone ?? meta.zones[0]?.zone ?? meta.zone;
+    },
+    // Old saves have no lifetime totals. Read only committed events, stopping as
+    // soon as the inheritance cap is reached. New events are still pending here.
+    async *history(kind) {
+      const query=ref.collection('records').where('kind','==',kind).orderBy(FieldPath.documentId()).limit(32);
+      let cursor='';
+      for (;;) {
+        const page=await tx.get(cursor?query.startAfter(cursor):query);
+        for(const doc of page.docs) {
+          const record=doc.data();
+          if(!record.removed && record.json) yield JSON.parse(record.json);
+          cursor=doc.id;
+        }
+        if(page.size<32) return;
+      }
     },
     async gift(id) {
       return (await tx.get(db.collection('syncGifts').doc(hash(id)))).data();

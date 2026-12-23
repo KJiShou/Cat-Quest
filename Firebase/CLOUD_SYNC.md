@@ -17,6 +17,14 @@ If another device replaces the primary save while this one is offline, open **Re
 - Independent fields merge automatically. Resolve competing edits in **Review edits** by choosing a version or merging fields. Deletion plus completion keeps the task deleted and records one result. One online timer is shared. Offline focus intervals are deduplicated in UTC.
 - The initial device zone becomes the account zone. A fixed offset is used for unknown system identifiers. Use **Time zone** to choose an IANA zone such as `America/New_York` for daylight saving changes or an offset such as `UTC+08:00`.
 
+## Desktop pet bond
+
+Windows and Mac read the same `Profile.petBond`. A device keeps its mode, visibility, size, position and clock settings locally. When sync is off, SQLite holds the bond. When sync is on, offline taps are provisional and other growth is calculated when task and Focus commands are accepted.
+
+Deploy the compatible Functions handler before releasing clients. It advertises `petBondVersion: 1` in save replies. A desktop client waits for that capability before adding a tap to its journal. The server accepts the original Mac before/after profile format, extracts one interaction ID and ignores proposed point totals or unrelated profile edits. New journal entries include `petUtc`. Each save generation keeps private `PetDays` quotas and `PetTouches` receipts. Account dates, a two-second filter and five effective taps per day are shared across devices. A zone change carries spent taps forward. Focus remainders stay on their original date.
+
+An uninitialized profile triggers `InitializePetBond` after the client drains the feed or a backfill in the first relevant server transaction. Count non-revoked task completions and eligible time from completed and early-ended sessions before that event. The one-time credit is capped at 20. Existing initialized profiles skip it. Each first qualifying task adds 3 points and every 600 seconds of non-overlapping eligible Focus in one day adds 2 points, up to 300 total. Run the emulator tests and `Tools/Verify-CloudSync.ps1` before deploying. No bulk rewrite is required.
+
 ## Test and configure
 
 Use the [account guide](SETUP.md) for Firebase Authentication with Google and for the local [configuration asset](AccountConnectionConfig.asset.example). The file used by the app is `Assets/Resources/AccountConnectionConfig.asset`.

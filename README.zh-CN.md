@@ -56,7 +56,7 @@ Cat Quest 是使用 Unity 和 C# 开发的 Windows 桌面效率应用，也是�
 | **Dashboard 仪表盘** | 查看猫咪、等级、任务、每日奖励、专注入口和排行榜预览。在设置中选择显示的卡片。 |
 | **任务管理** | 创建一次性 Todo 和每日重复任务，设置描述、子任务、日期、标签及手动难度，搜索、筛选、编辑、完成和查看历史。 |
 | **Focus 专注** | 使用番茄钟、正计时或倒计时，查看统计，并通过明确的提前结束、取消和重试保存操作管理会话。 |
-| **桌面伙伴** | 达到 2 级后打开 Pet Widget。Apple Silicon Mac 上显示无边框猫咪，Windows 上显示独立伙伴窗口。主应用负责专注和奖励结算。 |
+| **桌面伙伴** | 达到 2 级后，Windows 和 Apple Silicon Mac 都能从顶栏打开 Pet Widget 浮岛猫。Windows 还可以在设置中切回原训练窗口。切换时沿用同一场专注。 |
 | **猫咪与装备** | 获取经验与鱼币、升级、查看属性、管理三个装备槽、升级装备及自动选择搭配。 |
 | **Boss 成长** | 挑战 Cyclope、Orc、Demon，获得熟练度装备并解锁循环的 Master Stage。 |
 | **AI Chat，可选** | 查询任务，审阅 AI 提议的新任务或修改，再确认保存。难度始终由用户决定。 |
@@ -204,7 +204,7 @@ git clone https://github.com/KJiShou/Cat-Quest.git
 4. 构建到忽略目录，例如 `Builds/Windows/CatQuest.exe`。分发时保留数据目录和其他运行库文件。
 5. 启动 exe 检查流程，收集诊断时使用 Development Build。
 
-Pet Widget 会以 Companion 模式启动另一个 Windows 进程。从 Editor 启动时，`CompanionHost` 查找 **`Builds/Windows/CatQuest.exe`**。Game View 截图不能证明原生窗口行为，关闭、最小化、缩放和生命周期必须在实际构建中检查。
+在 **Settings → Pet Widget Mode** 选择 **Desktop Pet** 或 **Training Window**。浮岛猫通过 `Assets/Plugins/CatQuestWindowsPet.dll` 在主进程内运行。浮岛显示时，关闭主窗口会把 Cat Quest 收进系统托盘。只有训练窗口需要单独启动一个 Windows 玩家进程，Editor 预览时会查找 `Builds/Windows/CatQuest.exe`。两种模式的实机检查见[专注与桌面伙伴](FOCUS_COMPANION.zh-CN.md)。
 
 ## 可选在线功能
 
@@ -233,7 +233,8 @@ flowchart TD
     UI[仪表盘 / 任务 / 专注 / Boss / 装备] --> Services[SqlitePlayerService + FocusController]
     Services --> Store[IPlayerRepository / SQLite]
     Store --> Save[SQLite WAL 与一致性备份]
-    Companion[Windows 桌面伙伴] -->|经过校验的控制请求| Host[CompanionHost]
+    Companion[Windows 训练窗口] -->|经过校验的控制请求| Host[CompanionHost]
+    Pet[Windows 和 macOS 浮岛桌宠] -->|控制操作| Host
     Host --> Services
     Services -->|显示快照| Host
     Host --> Companion
@@ -248,7 +249,7 @@ flowchart TD
 | [Shared/Cloud](Assets/Scripts/Shared/Cloud) | 云存档、冲突处理和跨设备数据传输 |
 | [Desktop](Assets/Scripts/Desktop) | 桌面端 Google 登录、桌宠宿主和开关 |
 | [Desktop/Windows](Assets/Scripts/Desktop/Windows) | 独立桌宠窗口、提醒、更新器、文件选择器和 AI 加密存储 |
-| [Desktop/macOS](Assets/Scripts/Desktop/macOS) | Mac 原生桌宠接口 |
+| [Desktop/Companion](Assets/Scripts/Desktop/Companion) | 共用的桌宠宿主、原生插件接口与顶栏开关 |
 | [Mobile](Assets/Scripts/Mobile) | Android 与 iOS 的登录和回调，复用通用账号控制器 |
 | [Tasks](Assets/Scripts/Shared/Tasks) | SQLite 命令与仓库、旧格式迁移、奖励及专注统计 |
 | [Battle](Assets/Scripts/Shared/Battle) | 确定性战斗规则与表现辅助 |
@@ -319,7 +320,7 @@ Editor 消费请求后，检查结果内容及修改时间，缺失或旧文件�
 | 现象 | 检查 |
 | --- | --- |
 | Focus、Boss 或排行榜被锁定 | Focus 需 Lv.2，Boss 和排行榜需 Lv.5，后续 Boss 还有胜利与等级条件 |
-| Editor 无法打开 Pet Widget | 先达到 2 级解锁专注。Mac 请检查[原生插件](docs/mac-release.zh-CN.md)，Windows 请构建到 `Builds/Windows/CatQuest.exe` |
+| Editor 无法打开 Pet Widget | 达到 2 级解锁专注，检查 [Windows 插件](FOCUS_COMPANION.zh-CN.md)或 [Mac 插件](docs/mac-release.zh-CN.md)。训练窗口还需要 `Builds/Windows/CatQuest.exe`。 |
 | Google 登录不可用 | 按 Firebase 指南提供本地配置资产 |
 | 排行榜为空或不可用 | 检查登录、网络、已部署规则和索引，以及是否存在自愿发布的记录 |
 | AI 无法连接或回复 | 检查连接、额度和服务权限，期间可继续手动管理任务 |

@@ -9,6 +9,7 @@ using System.Text;
 // Focus and IPC keep running while preview cameras are suspended.
 public static class WindowsAppWindow
 {
+    public static bool InTray { get; internal set; }
     public static bool IsMinimized
     {
         get
@@ -27,7 +28,7 @@ public static class WindowsAppWindow
                 EnumWindows(FindOwnWindow, IntPtr.Zero);
             }
             // Missing or recreated windows fail open, so visible UI never stays blank.
-            minimized = window != IntPtr.Zero && IsIconic(window);
+            minimized = InTray || (window != IntPtr.Zero && IsIconic(window));
             return minimized;
 #else
             return false;
@@ -36,6 +37,10 @@ public static class WindowsAppWindow
     }
 
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+    internal static IntPtr Handle
+    {
+        get { _ = IsMinimized; return window; }
+    }
     public static bool TryGetNormalClientSize(out Vector2Int size)
     {
         size = default;

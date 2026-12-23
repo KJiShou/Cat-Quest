@@ -87,8 +87,8 @@ public sealed partial class SqlitePlayerService
             // Selecting an unchanged local master needs no player data rewrite.
             var replace=!useLocal || imports.Count>0;
             await InstallCloud(next,replace ? chosen : new List<CloudRow>(),replace);
-            CloudSaveChanged=false; CloudRefreshNeeded=false;
-            CloudMessage="Up to date";
+            CloudSaveChanged=false; CloudRefreshNeeded=RequiresPetBondInitialization;
+            CloudMessage=CloudRefreshNeeded ? "Syncing pet progress..." : "Up to date";
         } finally { commands.Release(); cloudNetwork.Release(); Publish(CloudChanged); }
     }
 

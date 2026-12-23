@@ -3,14 +3,14 @@ using System.IO;
 using System.Runtime.InteropServices;
 using UnityEngine;
 
-// Unity owns time, session identity, preferences and settlement. AppKit sees
+// Unity owns time, session identity, preferences and settlement. The platform renderer sees
 // the current action, clock, rank and presentation settings.
-internal sealed class MacPetWidget
+internal sealed class DesktopPetWidget
 {
     public bool IsOpen { get; private set; }
     public bool RestoreOnLaunch { get; }
 
-#if UNITY_EDITOR_OSX || (UNITY_STANDALONE_OSX && !UNITY_EDITOR)
+#if UNITY_EDITOR_OSX || UNITY_EDITOR_WIN || ((UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN) && !UNITY_EDITOR)
     [Serializable, StructLayout(LayoutKind.Sequential)]
     struct Placement
     {
@@ -23,7 +23,15 @@ internal sealed class MacPetWidget
 
     // Matches CQAction in Tools/MacPet/PetMenu.h.
     enum Action { Busy, Start, End, Rest, Retry, Hide }
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+    const string Library = "CatQuestWindowsPet";
+    const string Key = "WindowsPetWidget";
+    const string FileName = "windows-pet.json";
+#else
     const string Library = "CatQuestMacPet";
+    const string Key = "MacPetWidget";
+    const string FileName = "mac-pet.json";
+#endif
     [DllImport(Library)] static extern int CQPetOpenV4(ref Placement placement);
     [DllImport(Library)] static extern Action CQPetTickV4(Action action, int revision, int reduced,
         string time, string label, ref Placement placement, int rank, int completed,
@@ -48,7 +56,6 @@ internal sealed class MacPetWidget
         public Placement placement = new Placement { size = 1 };
     }
 
-    const string Key = "MacPetWidget";
     readonly Preferences preferences;
     readonly string testFile;
     readonly bool usePlayerPrefs;
@@ -57,12 +64,12 @@ internal sealed class MacPetWidget
     int revision, lastSecond = -1;
     int widgetFrameRate;
 
-    public MacPetWidget()
+    public DesktopPetWidget()
     {
         if (CompanionProtocol.HasArgument("--focus-smoke"))
         {
             // GameDataManager validates this isolated directory before creating the host.
-            testFile = Path.Combine(CompanionProtocol.Argument("--smoke-dir"), "mac-pet.json");
+            testFile = Path.Combine(CompanionProtocol.Argument("--smoke-dir"), FileName);
             preferences = CompanionProtocol.Read<Preferences>(testFile);
         }
         else if (!AccountBuildSmoke.Enabled && !AiBuildSmoke.Enabled && !DemoProfile.IsActive
@@ -70,7 +77,7 @@ internal sealed class MacPetWidget
         {
             usePlayerPrefs = true;
             try { preferences = JsonUtility.FromJson<Preferences>(PlayerPrefs.GetString(Key, "")); }
-            catch (ArgumentException) { Debug.LogWarning("Ignoring invalid Mac pet preferences."); }
+            catch (ArgumentException) { Debug.LogWarning("Ignoring invalid desktop pet preferences."); }
         }
         preferences ??= new Preferences();
         RestoreOnLaunch = preferences.enabled;
@@ -94,10 +101,10 @@ internal sealed class MacPetWidget
         try
         {
             IsOpen = CQPetOpenV4(ref preferences.placement) != 0;
-            if (!IsOpen) { error = "Could not load the Mac Pet Widget artwork."; return false; }
+            if (!IsOpen) { error = "Could not load the desktop pet artwork."; return false; }
             // An uncapped Unity host would
             // otherwise poll the pet over a thousand times/sec even at rest.
-            if (!Application.isEditor && QualitySettings.vSyncCount == 0 && Application.targetFrameRate == -1)
+            if (AppPlatform.MacDesktop && !Application.isEditor && QualitySettings.vSyncCount == 0 && Application.targetFrameRate == -1)
             {
                 SetFrameRate(Application.isFocused);
                 Application.focusChanged += SetFrameRate;
@@ -110,7 +117,7 @@ internal sealed class MacPetWidget
             exception is EntryPointNotFoundException || exception is BadImageFormatException)
         {
             Debug.LogException(exception);
-            error = "The Mac Pet Widget plug-in is unavailable. Check the Apple Silicon build.";
+            error = "The desktop pet plug-in is unavailable. Check the installation.";
             return false;
         }
     }
@@ -174,7 +181,11 @@ internal sealed class MacPetWidget
             service?.Bond.Rank ?? 0, completed && !firstPoll ? 1 : 0,
             focus.ElapsedSeconds, focus.FocusSeconds, greet ? 1 : 0, out int touch);
         firstPoll = false;
-        if (touch != 0 && service != null && service.IsReady)
+        if ((int)selected < 0) {
+            Close(false);
+            return null;
+        }
+        if (touch != 0 && service != null && service.IsReady && !DemoProfile.IsActive)
             RecordTouch(service, touchPrefix + "-" + (++touchIndex));
         Placement current = preferences.placement;
         if (prior.alwaysShowTimer != current.alwaysShowTimer || prior.size != current.size

@@ -1,6 +1,6 @@
 #import "PetMenu.h"
 
-// Matches MacPetWidget.Placement. Relative coordinates survive scale and
+// Matches DesktopPetWidget.Placement. Relative coordinates survive scale and
 // resolution changes. Screen zero requests the default bottom-right position.
 typedef struct { uint32_t screen; float x, y; int size, alwaysShowTimer; } CQPlacement;
 static const CGFloat Scales[] = {.18, .25, .34};

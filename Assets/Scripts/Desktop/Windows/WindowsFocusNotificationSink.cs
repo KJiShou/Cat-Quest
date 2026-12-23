@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 #endif
 
 // A small Win32 adapter for running-app reminders. It never opens another process.
-public sealed class WindowsFocusNotificationSink : IFocusNotificationSink, IDisposable
+public sealed partial class WindowsFocusNotificationSink : IFocusNotificationSink, IDisposable
 {
     public string LastError { get; private set; }
     public int Shown { get; private set; }
@@ -18,12 +18,7 @@ public sealed class WindowsFocusNotificationSink : IFocusNotificationSink, IDisp
         if (disposed || enabled == value) return;
         enabled = value;
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        if (enabled && !CompanionProtocol.HasArgument("--companion"))
-        {
-            try { if (Initialize()) AddIcon(); }
-            catch (Exception) { LastError = "Windows notifications are unavailable."; ReleaseNative(); }
-        }
-        else ReleaseNative();
+        RefreshTray();
 #endif
     }
 
@@ -51,25 +46,25 @@ public sealed class WindowsFocusNotificationSink : IFocusNotificationSink, IDisp
     public void Tick()
     {
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        if (disposed || window == IntPtr.Zero) return;
+        if (disposed) return;
+        RefreshTray();
+        if (window == IntPtr.Zero) return;
         // Unity normally pumps these messages; also drain this window only, with a bound.
         for (int i = 0; i < 32 && PeekMessageW(out var message, window, 0, 0, 1); i++)
             DispatchMessageW(ref message);
         if (recreateIcon)
         {
-            recreateIcon = false; Registered = false;
-            if (enabled) AddIcon();
-        }
-        if (restoreRequested)
-        {
-            restoreRequested = false;
-            var target = FindMainWindow();
-            if (target != IntPtr.Zero)
-            {
-                if (IsIconic(target)) ShowWindow(target, 9);
-                SetForegroundWindow(target);
+            recreateIcon = false;
+            // Explorer also sends TaskbarCreated when its display scale changes.
+            // Discard any surviving copy before adding the icon again.
+            if (Registered) {
+                var data = IconData();
+                Shell_NotifyIconW(NimDelete, ref data);
+                Registered = false;
             }
+            if (!AddIcon() && WindowsAppWindow.InTray) restoreRequested = true;
         }
+        ProcessTrayRequests();
 #endif
     }
 
@@ -89,7 +84,7 @@ public sealed class WindowsFocusNotificationSink : IFocusNotificationSink, IDisp
     const int NinSelect = 0x400, NinKeySelect = 0x401, NinBalloonShow = 0x402, NinBalloonUserClick = 0x405;
     static WindowsFocusNotificationSink owner;
     static readonly WindowProcedure Procedure = WindowMessage;
-    IntPtr window, instance, icon, mainWindow;
+    IntPtr window, instance, icon;
     string className;
     ushort classAtom;
     uint taskbarCreated;
@@ -134,7 +129,6 @@ public sealed class WindowsFocusNotificationSink : IFocusNotificationSink, IDisp
     }
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     delegate IntPtr WindowProcedure(IntPtr window, uint message, UIntPtr wParam, IntPtr lParam);
-    delegate bool EnumWindowProcedure(IntPtr window, IntPtr state);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern bool Shell_NotifyIconW(uint message, ref NotifyIconData data);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern uint ExtractIconExW(string file, int index, out IntPtr large, out IntPtr small, uint count);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClassExW(ref WindowClass windowClass);
@@ -147,10 +141,6 @@ public sealed class WindowsFocusNotificationSink : IFocusNotificationSink, IDisp
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadIconW(IntPtr instance, IntPtr name);
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
     [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr window);
-    [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowProcedure callback, IntPtr state);
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
-    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
-    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
@@ -195,7 +185,7 @@ public sealed class WindowsFocusNotificationSink : IFocusNotificationSink, IDisp
     };
     bool AddIcon()
     {
-        if (window == IntPtr.Zero || !enabled) return false;
+        if (window == IntPtr.Zero || !NeedsIcon) return false;
         var data = IconData(); data.flags = NifMessage | NifIcon | NifTip | NifShowTip;
         Registered = Shell_NotifyIconW(NimAdd, ref data);
         if (!Registered) { LastError = "Windows could not register the reminder icon."; return false; }
@@ -222,7 +212,8 @@ public sealed class WindowsFocusNotificationSink : IFocusNotificationSink, IDisp
             if (message == CallbackMessage)
             {
                 int notification = (int)(lParam.ToInt64() & 0xffff);
-                if (notification == NinBalloonShow) active.Shown++;
+                if (notification == 0x007B) active.menuRequested = true; // WM_CONTEXTMENU
+                else if (notification == NinBalloonShow) active.Shown++;
                 else if (notification == NinSelect || notification == NinKeySelect || notification == NinBalloonUserClick)
                 {
                     active.restoreRequested = true; active.Activations++;
@@ -233,27 +224,9 @@ public sealed class WindowsFocusNotificationSink : IFocusNotificationSink, IDisp
         return DefWindowProcW(target, message, wParam, lParam);
     }
 
-    IntPtr FindMainWindow()
-    {
-        uint processId;
-        using (var process = Process.GetCurrentProcess()) processId = (uint)process.Id;
-        if (mainWindow != IntPtr.Zero && IsWindow(mainWindow))
-        {
-            GetWindowThreadProcessId(mainWindow, out uint ownerId);
-            if (ownerId == processId && IsWindowVisible(mainWindow)) return mainWindow;
-        }
-        mainWindow = IntPtr.Zero;
-        EnumWindows((candidate, state) =>
-        {
-            GetWindowThreadProcessId(candidate, out uint candidateProcess);
-            if (candidateProcess != processId || candidate == window || !IsWindowVisible(candidate)) return true;
-            mainWindow = candidate; return false;
-        }, IntPtr.Zero);
-        return mainWindow;
-    }
-
     void ReleaseNative()
     {
+        DetachTray();
         if (Registered && window != IntPtr.Zero)
         {
             var data = IconData(); Shell_NotifyIconW(NimDelete, ref data);
@@ -262,7 +235,7 @@ public sealed class WindowsFocusNotificationSink : IFocusNotificationSink, IDisp
         if (window != IntPtr.Zero) { DestroyWindow(window); window = IntPtr.Zero; }
         if (classAtom != 0) { UnregisterClassW(className, instance); classAtom = 0; }
         if (ownsIcon && icon != IntPtr.Zero) DestroyIcon(icon);
-        icon = IntPtr.Zero; ownsIcon = false; mainWindow = IntPtr.Zero;
+        icon = IntPtr.Zero; ownsIcon = false;
         recreateIcon = restoreRequested = false;
         if (owner == this) owner = null;
     }

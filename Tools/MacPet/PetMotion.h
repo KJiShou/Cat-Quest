@@ -50,8 +50,9 @@ static Stance ReadKeys(const PoseKey *keys, size_t count, double seconds) {
     {                                                                                                                \
         TRACK(f.x), TRACK(f.y), TRACK(f.degrees)                                                                     \
     }
-    return (Stance){JOINT(belt),  JOINT(band),  JOINT(backFoot), JOINT(frontFoot), TRACK(paw),
+    Stance result = {JOINT(belt),  JOINT(band),  JOINT(backFoot), JOINT(frontFoot), TRACK(paw),
                     TRACK(wrist), TRACK(blade), TRACK(tail),     TRACK(ribbon),    TRACK(fold)};
+    return result;
 #undef JOINT
 #undef TRACK
 }
@@ -64,8 +65,9 @@ static Stance Blend(Stance a, Stance b, double w) {
     {                                                                                                                \
         MIX(f.x), MIX(f.y), MIX(f.degrees)                                                                           \
     }
-    return (Stance){JOINT(belt), JOINT(band), JOINT(backFoot), JOINT(frontFoot), MIX(paw),
+    Stance result = {JOINT(belt), JOINT(band), JOINT(backFoot), JOINT(frontFoot), MIX(paw),
                     MIX(wrist),  MIX(blade),  MIX(tail),       MIX(ribbon),      MIX(fold)};
+    return result;
 #undef JOINT
 #undef MIX
 }
@@ -121,3 +123,56 @@ static Stance IdlePose(double cycle) {
 }
 static Stance SlashPose(double t) { return ReadKeys(DownCut, sizeof DownCut / sizeof *DownCut, t); }
 static Stance GuardPose(double t) { return ReadKeys(Guard, sizeof Guard / sizeof *Guard, t); }
+
+// The previous reaction may still be unwinding when the next one starts.
+// Keep its side, ear or paw choice until that same gesture plays again.
+typedef enum {
+    ReactHover,
+    ReactWake,
+    ReactGrumpy,
+    ReactPet,
+    ReactPoke,
+    ReactLand,
+    ReactBow,
+    ReactTap,
+    ReactHello,
+    ReactLife,
+    ReactLook,
+    ReactionCount
+} Reaction;
+
+typedef struct {
+    double last, releasedAt;
+} Gesture;
+
+// A drag or a new gesture can interrupt grooming, a head rub or a full roll.
+// Keep the authored timing while active, then let the old pose unwind.
+static double Release(Gesture *g, double weight, double now, double duration) {
+    if (fabs(weight) > .001) {
+        g->last = weight;
+        g->releasedAt = now;
+        return weight;
+    }
+    double x = fmin(1, fmax(0, (now - g->releasedAt) / duration));
+    return g->last * (1 - x * x * (3 - 2 * x));
+}
+
+// A critically damped response makes pickup and release continuous even
+// when a second drag begins before the paws have settled from the first.
+static double Follow(double value, double *speed, double destination, double rate, double dt) {
+    double offset = value - destination, drive = *speed + rate * offset;
+    double decay = exp(-rate * dt);
+    *speed = (*speed - rate * drive * dt) * decay;
+    return destination + (offset + drive * dt) * decay;
+}
+
+static double Ramp(double t, double a, double b) {
+    double x = fmax(0, fmin(1, (t - a) / (b - a)));
+    return x * x * (3 - 2 * x);
+}
+static double Wave(double t, double a, double b) { return sin(M_PI * Ramp(t, a, b)); }
+static double Pulse(double t, double start, double peak, double end) {
+    return Ramp(t, start, peak) * (1 - Ramp(t, peak, end));
+}
+static double Mix(double a, double b, double amount) { return a + amount * (b - a); }
+static double SleepDelay(int resting) { return resting ? 45 : 300; }

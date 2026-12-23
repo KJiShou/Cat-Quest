@@ -16,6 +16,9 @@ public sealed class FocusBuildSmoke : MonoBehaviour
         public float animationTime; public bool training;
         public double remaining;public int width,height,fish,exp,coins,tickets,focusMinutes,restMinutes;public bool settingsLocked;public bool controlsBound,forest,widgetOpen;
         public bool notificationsEnabled,notificationsRegistered,cancelPrompt,endEarlyVisible;
+        public bool desktopMode,floatingPetOpen,inTray;
+        public int bondPoints;
+        public string tutorialTopic;
         public int notificationAttempts,notificationsAccepted,notificationsShown,notificationActivations;
         public string notificationSessionId,notificationKind,notificationError;
         public FocusTimerMode mode; public double elapsed; public string timer;
@@ -126,6 +129,41 @@ public sealed class FocusBuildSmoke : MonoBehaviour
                         var settings=GameDataManager.Instance.Service.Settings;settings.notificationsEnabled=command.enabled;
                         if(!(await GameDataManager.Instance.Service.SaveSettingsAsync(settings)).Succeeded)throw new IOException(GameDataManager.Instance.Service.LastError);
                         break;
+                    case "pet-mode":
+                        FindFirstObjectByType<SettingsLauncher>().Open();
+                        var settingsUI = FindFirstObjectByType<SettingsPanelUI>();
+                        var modeRow = settingsUI.settingsPage.transform.Find("Popup/PetWidgetMode");
+                        modeRow.GetComponentsInChildren<UnityEngine.UI.Button>()[command.enabled ? 0 : 1].onClick.Invoke();
+                        if (settingsUI.settingsPage.transform.Find("Popup/PreloadPetWidget").gameObject.activeSelf == command.enabled)
+                            throw new InvalidOperationException("Unexpected training preload visibility.");
+                        settingsUI.Close();
+                        break;
+                    case "focus-guide": FindFirstObjectByType<TutorialController>().OpenTopic(1); break;
+                    case "guide-next":
+                        var guide = FindFirstObjectByType<TutorialController>();
+                        guide.CompleteTyping();
+                        guide.next.onClick.Invoke();
+                        break;
+                    case "guide-finish":
+                        var tutorial = FindFirstObjectByType<TutorialController>();
+                        tutorial.CompleteTyping();
+                        Canvas.ForceUpdateCanvases();
+                        if (tutorial.dialogue.body.text != TutorialController.WindowsPetGuide || tutorial.dialogue.body.isTextOverflowing)
+                            throw new InvalidOperationException("Unexpected or clipped desktop pet guide.");
+                        break;
+                    case "fail-settlement":
+                        var manager = GameDataManager.Instance;
+                        if (Path.GetFullPath(manager.SavePath) != Path.Combine(directory, "test-save.sqlite3"))
+                            throw new InvalidOperationException("Expected an isolated SQLite save.");
+                        var repo = (SqlitePlayerRepository)typeof(GameDataManager).GetField("repository",
+                            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(manager);
+                        repo.FaultPoint = point => {
+                            if (point != "before-commit") return;
+                            repo.FaultPoint = null;
+                            throw new IOException("Simulated Focus save failure.");
+                        };
+                        for (int i = 0; i < command.seconds; i++) focus.Advance(1);
+                        break;
                     case "widget":CompanionHost.Ensure().SetEnabled(true);break;
                     case "shutdown-widget":CompanionHost.Ensure().BeginUpdateShutdown();break;
                     case "resume-widget":CompanionHost.Ensure().CancelUpdateShutdown();break;
@@ -179,6 +217,8 @@ public sealed class FocusBuildSmoke : MonoBehaviour
                 mode=focus.Options.mode,elapsed=focus.ElapsedSeconds,timer=panel.timer.text,cancelPrompt=panel.cancelConfirmation&&panel.cancelConfirmation.IsOpen,endEarlyVisible=panel.endEarly.gameObject.activeSelf,
                 fish=focus.SpectatorFishCount,exp=data.experience,coins=data.fishCoins,tickets=data.tickets,
                 ownerId=host.OwnerId,sessionId=focus.SessionId ?? "",companionDirectory=host.DirectoryPath,widgetOpen=host.IsOpen,error=host.Error,
+                desktopMode=host.DesktopMode,floatingPetOpen=host.FloatingPetOpen,inTray=WindowsAppWindow.InTray,bondPoints=data.petBond.points,
+                tutorialTopic=FindFirstObjectByType<TutorialController>()?.CurrentTopic,
                 notificationsEnabled=GameDataManager.Instance.Service.Settings.notificationsEnabled,notificationsRegistered=runner.NotificationsRegistered,
                 notificationAttempts=runner.NotificationAttempts,notificationsAccepted=runner.NotificationsAccepted,notificationsShown=runner.NotificationsShown,notificationActivations=runner.NotificationActivations,
                 notificationSessionId=runner.LastNotificationSessionId,notificationKind=runner.LastNotificationKind,notificationError=runner.NotificationError,

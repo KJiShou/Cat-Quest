@@ -4,6 +4,7 @@ using UnityEngine;
 
 [Serializable] public sealed class CompanionState : IFocusPresentation
 {
+    public int viewRevision;
     public string ownerId, sessionId, questTitle, message, playerName;
     public QuestTag[] focusTags;
     public string requestId;
@@ -22,6 +23,7 @@ using UnityEngine;
 }
 [Serializable] public sealed class CompanionCommand
 {
+    public int viewRevision;
     public string ownerId, sessionId, requestId, action;
 }
 public static class CompanionProtocol

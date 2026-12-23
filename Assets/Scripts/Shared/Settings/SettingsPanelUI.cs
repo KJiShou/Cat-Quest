@@ -17,6 +17,8 @@ public sealed class SettingsPanelUI : MonoBehaviour
     public Toggle reduceMotion;
     [SerializeField] Toggle pauseMusicWhenUnfocused;
     [SerializeField] Toggle preloadPetWidget;
+    [SerializeField] Button[] petModes;
+    bool displayedDesktopMode;
     public Slider sound, music;
     public Button soundMute, musicMute;
     public SettingsSliderCommit soundCommit, musicCommit;
@@ -83,7 +85,10 @@ public sealed class SettingsPanelUI : MonoBehaviour
         if(reduceMotion)reduceMotion.onValueChanged.AddListener(_ => { if(!refreshing)SaveSettings(); });
         if (pauseMusicWhenUnfocused)
             pauseMusicWhenUnfocused.onValueChanged.AddListener(_ => { if (!refreshing) SaveSettings(); });
-        preloadPetWidget.transform.parent.gameObject.SetActive(AppPlatform.WindowsDesktop);
+        petModes[0].transform.parent.gameObject.SetActive(AppPlatform.WindowsDesktop);
+        petModes[0].onClick.AddListener(() => SelectPetMode(true));
+        petModes[1].onClick.AddListener(() => SelectPetMode(false));
+        preloadPetWidget.transform.parent.gameObject.SetActive(false);
         preloadPetWidget.onValueChanged.AddListener(_ => { if (!refreshing) SaveSettings(); });
         sound.onValueChanged.AddListener(_ => PreviewVolumes(soundCommit));
         music.onValueChanged.AddListener(_ => PreviewVolumes(musicCommit));
@@ -163,6 +168,17 @@ public sealed class SettingsPanelUI : MonoBehaviour
     void Update()
     {
         cloud?.Tick();
+        // Either native view can fail after a mode switch has returned to the UI.
+        var host = CompanionHost.Instance;
+        if (AppPlatform.WindowsDesktop && settingsPage.activeInHierarchy && host &&
+            displayedDesktopMode != host.DesktopMode) {
+            DisplayPetMode(host.DesktopMode);
+            BindNavigation(settingsPage);
+            if (!string.IsNullOrEmpty(host.Error)) {
+                settingsStatus.text = host.Error;
+                settingsStatus.color = TaskUIBuilder.Overdue;
+            }
+        }
         if (TryGetComponent<AppUpdatePanel>(out var updates) && updates.OwnsInput) return;
         if(TutorialOwnsInput) return;
         if (Input.GetKeyDown(KeyCode.Escape)) { Back(); return; }
@@ -256,6 +272,33 @@ public sealed class SettingsPanelUI : MonoBehaviour
         draft.hideDashboardCharacter = !showDashboardCharacter.isOn;
         return draft;
     }
+    void SelectPetMode(bool desktop)
+    {
+        var host = CompanionHost.Ensure();
+        bool changed = host.SelectDesktopMode(desktop);
+        RefreshPetMode();
+        BindNavigation(settingsPage);
+        settingsStatus.text = changed ? "Settings saved" : host.Error ?? "Could not switch the widget.";
+        settingsStatus.color = changed ? settingsInk : TaskUIBuilder.Overdue;
+    }
+
+    void RefreshPetMode()
+    {
+        if (!AppPlatform.WindowsDesktop) return;
+        DisplayPetMode(CompanionHost.Ensure().DesktopMode);
+    }
+
+    public void DisplayPetMode(bool desktop)
+    {
+        displayedDesktopMode = desktop;
+        preloadPetWidget.transform.parent.gameObject.SetActive(!desktop);
+        for (int i = 0; i < petModes.Length; i++) {
+            bool selected = (i == 0) == desktop;
+            ((Image)petModes[i].targetGraphic).sprite = selected ? rankingSelected : rankingNormal;
+            petModes[i].GetComponentInChildren<TMP_Text>(true).color = selected ? Color.white : settingsInk;
+        }
+    }
+
     void RefreshTaskTabSelection()
     {
         for (int i = 0; i < defaultTaskTabs.Length; i++)
@@ -373,6 +416,7 @@ public sealed class SettingsPanelUI : MonoBehaviour
         if(reduceMotion)reduceMotion.SetIsOnWithoutNotify(saved.reduceMotion);
         if (pauseMusicWhenUnfocused) pauseMusicWhenUnfocused.SetIsOnWithoutNotify(!saved.playMusicInBackground);
         preloadPetWidget.SetIsOnWithoutNotify(saved.preloadPetWidget);
+        RefreshPetMode();
         sound.SetValueWithoutNotify(saved.soundVolume); music.SetValueWithoutNotify(saved.musicVolume);
         RememberVolumes();
         // Native sliders do not notify visual adapters during programmatic initialization.

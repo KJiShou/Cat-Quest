@@ -160,6 +160,7 @@ public sealed class CompanionWindowUI : MonoBehaviour, ICanvasRaycastFilter
             if (!state.connected) connections++;
             snapshots++;
             snapshotReceivedAt = now;
+            if (state.viewRevision != incoming.viewRevision) pendingRequest = pendingAction = null;
             state = incoming;
             UiMotion.ApplyCompanion(state.reduceMotion);
             if (!string.IsNullOrEmpty(state.requestId)) {
@@ -245,7 +246,7 @@ public sealed class CompanionWindowUI : MonoBehaviour, ICanvasRaycastFilter
     void CloseDisplay()
     {
         SetVisible(false);
-        SendCommand(new CompanionCommand { ownerId=owner, sessionId=state.sessionId, requestId=Guid.NewGuid().ToString("N"), action="hide" });
+        SendCommand(new CompanionCommand { viewRevision=state.viewRevision, ownerId=owner, sessionId=state.sessionId, requestId=Guid.NewGuid().ToString("N"), action="hide" });
     }
     void QuitDisplay()
     {
@@ -360,7 +361,7 @@ public sealed class CompanionWindowUI : MonoBehaviour, ICanvasRaycastFilter
     void Send(string action)
     {
         if(!state.connected || pendingAction!=null)return;
-        var command=new CompanionCommand{ownerId=owner,sessionId=state.sessionId,requestId=Guid.NewGuid().ToString("N"),action=action};
+        var command=new CompanionCommand{viewRevision=state.viewRevision,ownerId=owner,sessionId=state.sessionId,requestId=Guid.NewGuid().ToString("N"),action=action};
         if (SendCommand(command)) { pendingAction=action; pendingRequest=command.requestId; RefreshState(); }
     }
     bool SendCommand(CompanionCommand command)

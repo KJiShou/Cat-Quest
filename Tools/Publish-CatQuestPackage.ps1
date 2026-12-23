@@ -38,6 +38,9 @@ foreach ($name in $allowed) {
 }
 foreach ($required in @('CatQuest.exe','CatQuestUpdater.exe','CatQuestUpdater.exe.config','UnityPlayer.dll')) { if ($required -notin $files.path) { throw "Missing required release file: $required" } }
 if (!($files.path -match '(?i)^CatQuest_Data/Plugins/x86_64/gilzoide-sqlite-net\.dll$')) { throw 'SQLite native library missing from Windows build.' }
+if (!$identity.development -and 'CatQuest_Data/Plugins/x86_64/CatQuestWindowsPet.dll' -notin $files.path) {
+    throw 'Windows release is missing the desktop pet plug-in.'
+}
 $nativePath = Join-Path $build 'CatQuest_Data/Plugins/x86_64/gilzoide-sqlite-net.dll'
 $native = [IO.BinaryReader]::new([IO.File]::OpenRead($nativePath))
 try {

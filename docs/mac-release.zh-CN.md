@@ -27,7 +27,7 @@ ZIP 保留了 Unix 执行权限。如果其他传输或解压工具丢失权限�
 
 每天前五次有效轻点各计 1 点，密集点击合并。首次完成一项有效任务计 3 点，撤销再完成不会重复计分。当日结算的有效专注时长每累计 10 分钟计 2 点。离线不扣分，桌宠隐藏时完成任务和专注也会积累。
 
-旧存档升级时按未撤销的任务和历史有效专注时长折算一次，初始最高为熟悉。亲密度随玩家存档备份和恢复。首次试用前建议退出游戏并备份原存档。
+未初始化的旧存档按每项未撤销的完成记录 3 点、历史有效专注每满 10 分钟 2 点折算一次，合计最高 20 点（熟悉）。已初始化的亲密度保持原样。亲密度随玩家存档备份和恢复。在兼容的服务端启用[云存档](../Firebase/CLOUD_SYNC.zh-CN.md)后，Mac 和 Windows 共享亲密度及已解锁的动作。首次试用前建议退出游戏并备份原存档。
 
 ### 桌宠控制
 
@@ -60,6 +60,8 @@ ZIP 保留了 Unix 执行权限。如果其他传输或解压工具丢失权限�
 出现问题时保留 `~/Library/Logs/DefaultCompany/Cat Quest/Player.log`，记录 macOS 版本、芯片和复现步骤。请勿把真实任务内容放入公开日志。
 
 ## 重新构建
+
+Mac 和 Windows 共用 `Tools/MacPet/PetMotion.h`、`Tools/MacPet/PetPose.inc` 和 `build.py` 中的素材提取逻辑。改动共用动作或素材后，在各自平台重建两个原生插件。
 
 工程内含 `Assets/Plugins/CatQuestMacPet.bundle`，只在 Apple Silicon 的 Mac Editor 和 macOS 玩家构建中启用。常规构建直接使用它。若修改原生代码或动画，在 Mac 上退出已加载插件的 Editor，用 Xcode Command Line Tools 和 Python 3.9+ 从项目根目录运行 `python3 Tools/MacPet/build.py`。请先确保 Git LFS 已取回 Ninja Cats Spine.zip、橡果帧和界面图片。脚本读取分层猫咪原图、挥刀特效、FocusIdle 的周期和 FocusTrainingLoop 的出刀与受击时机。`BakeArt.m` 在构建时裁切角色和浮岛素材，插件同时打包 Fredoka 字体和 SimpleCasual 控件。重开 Unity 让它导入更新。
 

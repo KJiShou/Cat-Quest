@@ -305,6 +305,9 @@ public sealed class TutorialController : MonoBehaviour
         }
         Show("task-page-" + step, text, anchor, "Continue");
     }
+    public const string WindowsPetGuide = "Turn on Pet Widget in the header. Choose Desktop Pet or Training Window in Settings. Drag the cat to move it. Right-click for Focus controls. With the pet visible, closing the main window sends Cat Quest to the system tray.";
+    public const string WindowsPetSettingsGuide = "Notification controls Focus and Rest reminders. Choose Desktop Pet or Training Window under Pet Widget Mode. Preload at startup opens the training window faster.";
+
     void ShowFocus()
     {
         if(!service.CanAccess(ProgressionFeature.Focus)) { Show("focus-locked", "Focus unlocks at Lv.2. Complete real tasks to grow your cat. Once open, I will walk you through the timer, one step at a time.", null, "Continue"); return; }
@@ -338,7 +341,8 @@ public sealed class TutorialController : MonoBehaviour
                 anchor = petWidget ? petWidget.transform.parent as RectTransform : null;
                 text = AppPlatform.MacDesktop
                     ? "Turn on Pet Widget in the header. Drag your cat to move it, hover to see the timer, or right-click for Focus controls and size. Hiding your cat keeps Focus running."
-                    : "On Windows, turn on Pet Widget in the header to keep the timer visible while you work in another app. You can pin, move or resize the window. Closing it keeps Focus running in Cat Quest."; break;
+                    : AppPlatform.WindowsDesktop ? WindowsPetGuide
+                    : "On desktop, Pet Widget lets you keep track of Focus while working in another app."; break;
             default:
                 anchor = focusPage.start.transform as RectTransform;
                 text = "You are ready. Click Start Focus in the highlighted area to begin. Switching pages or apps will keep it running. Skip this guide if you are not ready to start."; break;
@@ -452,7 +456,8 @@ public sealed class TutorialController : MonoBehaviour
         switch(settingsStep)
         {
             case 0: anchor = settings.notifications.transform.parent as RectTransform;
-                text = "Notification controls Windows reminders when Focus or Rest finishes. Preload pet at startup gets the widget ready in the background on your next launch."; break;
+                text = AppPlatform.WindowsDesktop ? WindowsPetSettingsGuide
+                    : "You can adjust music and sound effects here. Your preferences are saved as you change them."; break;
             case 1: anchor = settings.sound.transform.parent as RectTransform;
                 text = "Sound controls effects, feedback and mentor dialogue. Use the slider to set the volume, or click the sound icon to mute or unmute."; break;
             case 2: anchor = settings.music.transform.parent as RectTransform;

@@ -27,7 +27,12 @@ public static class CloudPanelVerification
         GameObject Copy(string path) => Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(path),canvas.transform,false);
         var reference=Copy("Assets/Packages/UI/Layer Lab/GUI Pro-SimpleCasual/Prefabs/Prefabs_DemoScene_Panels/Light/Settings.prefab");
         var root=Copy("Assets/Prefabs/Settings/Settings.prefab");
-        var boss=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Canvas.prefab").GetComponentInChildren<BossPageUI>(true);
+        var source=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Canvas.prefab");
+        var boss=source.GetComponentInChildren<BossPageUI>(true);
+        var guide=Object.Instantiate(source.GetComponentInChildren<TutorialController>(true),canvas.transform,false);
+        var guideReference=Copy("Assets/Packages/UI/Layer Lab/GUI Pro-SimpleCasual/Prefabs/Prefabs_DemoScene_Panels/Light/Lobby_Tutorial_Message.prefab");
+        guideReference.SetActive(false);
+        guide.gameObject.SetActive(false);
         // ChallengePreview derives its size from the arena via stretch anchors.
         // Preserve the authored button + both inset parent rectangles.
         RectTransform Frame(RectTransform original,Transform parent) {
@@ -43,6 +48,8 @@ public static class CloudPanelVerification
         var caption=action.GetComponentInChildren<TMP_Text>(true);
         caption.text="Resume";
         var panel=root.GetComponent<SettingsPanelUI>();
+        // Edit-mode renders do not run AppUpdatePanel.OnEnable.
+        root.GetComponent<AppUpdatePanel>().entryLabel.text = "Updates  ·  v" + PlayerSettings.bundleVersion;
         foreach (Transform child in root.transform) child.gameObject.SetActive(false);
         var view=new CloudPanelView(panel,null,null);
         panel.accountIdentity.text="Play locally. Connect when you are ready.";
@@ -84,12 +91,43 @@ public static class CloudPanelVerification
             }
             Save("simplecasual");
             reference.SetActive(false);
+            if (size.x >= 960) {
+                guideReference.SetActive(true);
+                Save("simplecasual-guide");
+                guideReference.SetActive(false);
+                guide.gameObject.SetActive(true);
+                guide.panel.SetActive(true);
+                guide.nextLabel.text="Continue";
+                void Guide(string name, string message) {
+                    guide.dialogue.Show("Master Loke",message);
+                    guide.dialogue.Complete();
+                    Canvas.ForceUpdateCanvases();
+                    guide.SendMessage("Position",false);
+                    Save(name);
+                    if(guide.dialogue.body.isTextOverflowing) throw new InvalidOperationException("Guide text overflows at "+size);
+                }
+                Guide("pet-guide",TutorialController.WindowsPetGuide);
+                Guide("pet-settings-guide",TutorialController.WindowsPetSettingsGuide);
+                guide.gameObject.SetActive(false);
+            }
             action.gameObject.SetActive(true);
             Save("resume");
             if(caption.isTextOverflowing) throw new InvalidOperationException("Resume caption overflows.");
             action.gameObject.SetActive(false);
             root.SetActive(true);
             view.Page.SetActive(false);
+            if (size.x >= 960) {
+                panel.settingsPage.SetActive(true);
+                panel.DisplayPetMode(true);
+                Save("desktop-pet");
+                panel.DisplayPetMode(false);
+                Save("training-window");
+                var row = panel.settingsPage.transform.Find("Popup/PetWidgetMode");
+                if (!row) throw new InvalidOperationException("Missing pet controls");
+                foreach (var text in row.GetComponentsInChildren<TMP_Text>())
+                    if (text.isTextOverflowing) throw new InvalidOperationException("Pet mode label clipped: " + text.text);
+                panel.settingsPage.SetActive(false);
+            }
             panel.accountPage.SetActive(true);
             view.Fit();
             Save("account");

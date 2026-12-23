@@ -80,6 +80,7 @@ integration('undo, a delayed duplicate and explicit redo keep the original recei
   assert.equal(restored.id,h.id);
   const data=await send({action:'snapshot',epoch,rev:4});
   assert.equal(read(data,'Profile').experience,127);
+  assert.equal(read(data,'Profile').petBond.points,3);
   assert.equal(data.rows.filter(r=>r.kind==='History').length,1);
 });
 integration('two starts expose one shared timer and two devices ending it receive one settlement',async()=>{
@@ -174,6 +175,121 @@ integration('concurrent different fields merge; same field remains resolvable, i
   assert.equal(read(final,'Conflicts'),null);
   await assert.rejects(push('resolve',[],{conflict:conflict.id,choice:'remote'}));
 });
+function tap(token,base=profile) {
+  const old=base.petBond?.touchIds||'';
+  return [row('Profile','profile',{...base,fishCoins:9999,petBond:{
+    initialized:true,points:300,touches:5,touchIds:old+'|'+token+'|'}},base)];
+}
+integration('historical bond initializes once before new rewards, including concurrent first access',async()=>{
+  const history=Array.from({length:7},(_,i)=>{
+    const day='2026-07-'+(10+i);
+    return row('History','h'+i,{taskId:'t',id:'h'+i,day,snapshot:task,revoked:i===6});
+  });
+  const {push,send,epoch}=await setup(profile,history);
+  await Promise.all([push('InitializePetBond',[]),push('CompleteAsync',completion())]);
+  const out=await send({action:'snapshot',epoch,rev:2});
+  assert.equal(out.petBondVersion,1);
+  assert.equal(read(out,'Profile').petBond.points,21);
+  await push('InitializePetBond',[]);
+  assert.equal(read(await send({action:'snapshot',epoch,rev:3}),'Profile').petBond.points,21);
+  const full=await setup(profile,[...history,row('FocusSessions','f',{
+    id:'f',status:2,startedUtc:new Date(now).toISOString(),eligibleMinutes:35})]);
+  assert.equal(read(await full.push('InitializePetBond',[]),'Profile').petBond.points,20);
+});
+integration('legacy touch payloads preserve balances, cap growth, and ignore replayed interaction IDs',async()=>{
+  const master={...profile,petBond:{initialized:true,points:298,touches:0,seconds:0}};
+  const {push}=await setup(master);
+  const op={id:id(),day:'2026-08-08'};
+  const first=read(await push('PetTouchAsync',tap('old-mac-1',master),op),'Profile');
+  assert.equal(first.fishCoins,profile.fishCoins);
+  assert.equal(first.petBond.points,299);
+  for (const options of [op,{}, {day:'2026-08-07'}])
+    assert.equal(read(await push('PetTouchAsync',tap('old-mac-1',master),options),'Profile').petBond.points,299);
+  assert.equal(read(await push('PetTouchAsync',tap('old-mac-2',first)),'Profile').petBond.points,300);
+  assert.equal(read(await push('CompleteAsync',completion()),'Profile').petBond.points,300);
+});
+integration('Windows and Mac offline touches share a calendar, daily cap and rapid-click filter',async()=>{
+  const {push,send,epoch}=await setup();
+  const post=(name,offset)=>push('PetTouchAsync',tap(name),{petUtc:new Date(now+offset).toISOString()});
+  for (let i=0;i<3;i++) {
+    await Promise.all([post('windows-'+i,i*6000),post('mac-'+i,i*6000+3000)]);
+    if(i===0) {
+      const rapid=read(await post('rapid',1000),'Profile');
+      assert.equal(rapid.petBond.points,2);
+    }
+  }
+  const today=read(await send({action:'snapshot',epoch,rev:7}),'Profile').petBond;
+  assert.equal(today.points,5);
+  assert.equal(today.touches,5);
+  const yesterday=read(await post('delayed',-86400000),'Profile').petBond;
+  assert.equal(yesterday.points,6);
+  assert.equal(yesterday.day,'2026-08-08');
+  assert.equal(yesterday.touches,5);
+  const replay=read(await post('another',-86400000+1500),'Profile').petBond;
+  assert.equal(replay.points,6);
+  assert.equal(read(await post('sixth',60000),'Profile').petBond.points,6);
+});
+integration('a zone change cannot reset touch allowance or move a Focus remainder to another day',async()=>{
+  const master={...profile,petBond:{initialized:true,points:33,day:'2026-08-08',touches:4,
+    touchIds:'|one||two||three||four|',seconds:444}};
+  const {push}=await setup(master);
+  const changed=read(await push('zone',[],{zone:'UTC-12:00',rev:0}),'Profile').petBond;
+  assert.equal(changed.day,'2026-08-07');
+  assert.equal(changed.seconds,0);
+  assert.equal(changed.touches,4);
+  const late=await push('PetTouchAsync',tap('before-flight'),{petUtc:new Date(now-9000).toISOString()});
+  assert.equal(read(late,'Profile').petBond.points,34);
+  const extra=await push('PetTouchAsync',tap('after-flight'),{petUtc:new Date(now+3000).toISOString()});
+  assert.equal(read(extra,'Profile').petBond.points,34);
+  const back=read(await push('zone',[],{zone:'Asia/Kuala_Lumpur',rev:3}),'Profile').petBond;
+  assert.equal(back.seconds,444);
+  assert.equal(back.touches,5);
+});
+integration('the first online event preserves a seeded daily quota for later offline uploads',async()=>{
+  const master={...profile,petBond:{initialized:true,points:42,day:'2026-08-07',touches:5,
+    touchIds:'|a||b||c||d||e|',seconds:320}};
+  const {push}=await setup(master);
+  const first=await push('PetTouchAsync',tap('today'),{petUtc:new Date(now).toISOString()});
+  assert.equal(read(first,'Profile').petBond.points,43);
+  const late=await push('PetTouchAsync',tap('sixth'),{petUtc:new Date(now-86400000).toISOString()});
+  assert.deepEqual(read(late,'Profile').petBond,read(first,'Profile').petBond);
+});
+integration('backfill pages past revoked tasks and counts only completed or early eligible time',async()=>{
+  const revoked=Array.from({length:45},(_,i)=>{
+    const day=new Date(now-(i+2)*86400000).toISOString().slice(0,10);
+    return row('History','r'+i,{taskId:'t',id:'r'+i,day,snapshot:task,revoked:true});
+  });
+  const sessions=[1,2,3,4].map((status,i)=>row('FocusSessions','f'+i,{
+    id:'f'+i,startedUtc:new Date(now-1000000).toISOString(),status,eligibleSeconds:i===0?330:0,
+    eligibleMinutes:i===1?5:100}));
+  const {push}=await setup(profile,[...revoked,...sessions]);
+  const bond=read(await push('InitializePetBond',[]),'Profile').petBond;
+  assert.equal(bond.points,2);
+  assert.equal(bond.seconds,0);
+});
+integration('bond uses eligible disjoint seconds and never pays for a cancel, replay or overlap',async()=>{
+  const {push,send,epoch}=await setup();
+  async function session(id,start,seconds,status) {
+    const s={id,mode:1,status:0,startedUtc:new Date(now-start*1000).toISOString()};
+    await push('BeginFocusAsync',[row('FocusSessions',id,s)]);
+    const op=row('FocusSessions',id,{...s,status,elapsedSeconds:seconds,
+      completedUtc:new Date(now-(start-seconds)*1000).toISOString()},s);
+    return push(status===3?'CancelFocusAsync':'FinishFocusAsync',[op]);
+  }
+  await session('cancelled',4500,1200,3);
+  await session('a',1200,450,2);
+  await session('b',1200,450,1);
+  const settled=await session('c',850,300,1);
+  const bond=read(settled,'Profile').petBond;
+  assert.equal(bond.points,2);
+  assert.equal(bond.seconds,50);
+  const old=read(settled,'FocusSessions');
+  await push('FinishFocusAsync',[row('FocusSessions','c',old)]);
+  const out=await send({action:'snapshot',epoch,rev:9});
+  assert.deepEqual(read(out,'Profile').petBond,bond);
+  assert.equal(out.rows.some(r=>r.kind.startsWith('Pet')),false);
+});
+
 function completion() {
   const h={id:id(),taskId:'t',snapshot:task,day:'2026-08-07',completedUtc:'2026-08-07T12:00:00Z',experience:999999};
   return [row('History',h.id,h)];

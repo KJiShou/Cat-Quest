@@ -56,7 +56,7 @@ The intended audience is students and desktop users who want task organization a
 | **Dashboard** | See your cat, level, task overview, daily rewards, Focus shortcut and ranking preview. Choose which cards appear in Settings. |
 | **Task management** | Create one-off Todo items and recurring Daily Tasks. Add descriptions, subtasks, dates, tags and manual difficulty. Search, filter, edit, complete and review history. |
 | **Focus** | Choose Pomodoro, count-up or countdown timing. Track Focus statistics and use explicit End Early, Cancel and save-retry actions. |
-| **Desktop Companion** | At Level 2, enable Pet Widget for a borderless cat on Apple Silicon Macs or a separate companion window on Windows. The main app owns the Focus session. |
+| **Desktop Companion** | At Level 2, turn on Pet Widget for a floating cat on Windows and Apple Silicon Macs. Windows also offers the original Training Window in Settings. Both use the same Focus session. |
 | **Cat and equipment** | Earn EXP and Fish Coins, level up, inspect stats, equip three slots, upgrade owned items and use Auto Select. |
 | **Boss progression** | Challenge Cyclope, Orc and Demon. Collect mastery equipment and unlock the repeating Master Stage sequence. |
 | **AI Chat — optional** | Ask questions about tasks and review proposed new tasks or edits before saving them. Difficulty remains your choice. |
@@ -204,7 +204,7 @@ Normal Editor Play Mode uses the application's normal local save unless an exist
 4. Build to an ignored output folder such as `Builds/Windows/CatQuest.exe`. Keep the executable together with its generated data folder and runtime files.
 5. Launch the executable and review the startup flow. Use a Development Build when collecting diagnostics.
 
-The Pet Widget starts a separate instance of the Windows player in Companion mode. When launched from the Editor, `CompanionHost` looks for **`Builds/Windows/CatQuest.exe`**. A Game View screenshot alone does not demonstrate native window behavior. Test the built application for close/minimize/resize and Companion lifecycle behavior.
+In **Settings → Pet Widget Mode**, select **Desktop Pet** or **Training Window**. The floating cat uses `Assets/Plugins/CatQuestWindowsPet.dll` inside the main process. Closing the main window sends it to the tray while this pet is visible. Only the training window starts another Windows player. Its Editor preview requires `Builds/Windows/CatQuest.exe`. Verify both modes in a Windows build using the [companion guide](FOCUS_COMPANION.md).
 
 ## Optional online features
 
@@ -233,7 +233,8 @@ flowchart TD
     UI[Dashboard / Tasks / Focus / Boss / Equipment] --> Services[SqlitePlayerService + FocusController]
     Services --> Store[IPlayerRepository / SQLite]
     Store --> Save[SQLite WAL + consistent backups]
-    Companion[Windows Companion] -->|validated control requests| Host[CompanionHost]
+    Companion[Windows Training Window] -->|validated control requests| Host[CompanionHost]
+    Pet[Windows and macOS Desktop Pet] -->|actions| Host
     Host --> Services
     Services -->|presentation snapshots| Host
     Host --> Companion
@@ -248,7 +249,7 @@ flowchart TD
 | [Shared/Cloud](Assets/Scripts/Shared/Cloud) | Cloud saves, conflict resolution and transfer between devices |
 | [Desktop](Assets/Scripts/Desktop) | Desktop Google login, Pet Widget host and toggle |
 | [Desktop/Windows](Assets/Scripts/Desktop/Windows) | Companion window, reminders, updater, file picker and protected AI storage |
-| [Desktop/macOS](Assets/Scripts/Desktop/macOS) | Native Pet Widget bridge |
+| [Desktop/Companion](Assets/Scripts/Desktop/Companion) | Shared Pet Widget host, native bridge and header toggle |
 | [Mobile](Assets/Scripts/Mobile) | Android and iOS sign-in and callbacks for the shared account controller |
 | [`Assets/Scripts/Shared/Tasks`](Assets/Scripts/Shared/Tasks) | SQLite commands/repository, legacy migration, rewards and Focus statistics |
 | [`Assets/Scripts/Shared/Battle`](Assets/Scripts/Shared/Battle) | Deterministic battle rules and battle presentation helpers |
@@ -319,7 +320,7 @@ The open Editor consumes the request. Check the result's modification time and c
 | Symptom | Check |
 | --- | --- |
 | Focus, Boss or Leaderboard is locked | Current Cat Level: Focus unlocks at Lv.2. Boss/Leaderboard at Lv.5. Later bosses have additional victory/level gates. |
-| Pet Widget will not open from the Editor | Unlock Focus at Level 2. On Mac, check the [native plug-in](docs/mac-release.zh-CN.md). On Windows, build `Builds/Windows/CatQuest.exe`. |
+| Pet Widget will not open from the Editor | Unlock Focus at Level 2. Check the [Windows plug-in](FOCUS_COMPANION.md) or [Mac plug-in](docs/mac-release.zh-CN.md). The Training Window also needs `Builds/Windows/CatQuest.exe`. |
 | Google sign-in is unavailable | Follow the Firebase setup guide and provide the local account configuration asset. |
 | Leaderboard is empty/unavailable | Check sign-in, connectivity, deployed Firestore rules/indexes and whether any players have opted in. |
 | AI cannot connect or respond | Check the AI settings connection and account usage/access. Continue using manual tasks while troubleshooting. |

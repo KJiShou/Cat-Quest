@@ -1,6 +1,6 @@
 #import "PetArt.h"
 
-// The first six values are shared with MacPetWidget.cs. Unity alone decides
+// The first six values are shared with DesktopPetWidget.cs. Unity alone decides
 // which action is currently valid and which focus session it belongs to.
 typedef NS_ENUM(int, CQAction) {
     CQBusy, CQStart, CQEnd, CQRest, CQRetry, CQHide,

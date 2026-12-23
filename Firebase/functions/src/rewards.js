@@ -1,4 +1,5 @@
 import { integer, requireThat, occurrence, dayOf, SyncError } from './merge.js';
+import { awardTask, awardFocus, carryTouches } from './petBond.js';
 
 export function level(xp) {
   requireThat(integer(xp));
@@ -61,6 +62,7 @@ export async function changeZone(ctx,zone) {
   const linked=previous?.day===before ? previous.linked??[] : [];
   const entry={at:ctx.now,zone,day:after,linked:[...new Set([...linked,before])].filter(d=>d!==after)};
   if(before!==after) {
+    await carryTouches(ctx,before,after);
     const old=await daily(ctx,before);
     const next=await daily(ctx,after);
     for(const name of ['taskExperience','taskFishCoins','taskTickets','focusMinutes','focusTickets'])
@@ -162,6 +164,7 @@ export async function complete(ctx, h, undo, base) {
   const xp = granted ? 0 : Math.max(0, Math.min(scale([15,25,40][difficulty],lv),scale(150,lv)-quota.used('taskExperience')));
   const fish = granted ? 0 : Math.max(0, Math.min(scale([6,10,16][difficulty],lv),scale(60,lv)-quota.used('taskFishCoins')));
   credit(p,xp,fish);
+  if(!granted) awardTask(p);
   quota.charge({taskExperience:xp,taskFishCoins:fish});
   Object.assign(h,{ completedLocalDay:day, rewardedLocalDay:day, experience:xp, fishCoins:fish, tickets:0, revoked:false });
   Object.assign(o,{ completed:true,rewardGranted:true,completedSubtaskIds:h.snapshot.subtasks.map(s=>s.id) });
@@ -243,6 +246,7 @@ export async function focus(ctx,s,command) {
   const tickets=Math.min(Math.floor(minutes/25),Math.max(0,10-quota.used('focusTickets')));
   const xp=Math.floor(eligible*(old.rewardLevel+9)/20), fish=scale(Math.floor(eligible/5),old.rewardLevel);
   credit(p,xp,fish,tickets);
+  await awardFocus(ctx,p,day,novel);
   quota.charge({focusMinutes:eligible,focusTickets:tickets});
   Object.assign(old,{status:s.status,completedUtc:s.completedUtc,rewardDay:day,elapsedSeconds:novel/1000,
     eligibleMinutes:minutes,eligibleSeconds:novel/1000,rewardedMinutes:eligible,rawTickets:Math.floor(minutes/25),

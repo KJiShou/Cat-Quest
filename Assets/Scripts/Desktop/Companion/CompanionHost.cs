@@ -11,20 +11,37 @@ public sealed class CompanionHost : MonoBehaviour
 {
     public static CompanionHost Instance { get; private set; }
     // Process lifetime is separate from the user-visible toggle (updates must await exit).
-    public bool IsRunning => macPet != null ? macPet.IsOpen : process != null && !process.HasExited;
-    public bool IsOpen => visible && IsRunning;
-    bool visible;
+    bool TrainingRunning => process != null && !process.HasExited;
+    public bool IsRunning => pet?.IsOpen == true || TrainingRunning;
+    public bool IsOpen => visible && (DesktopMode ? pet?.IsOpen == true : TrainingRunning);
+    public bool DesktopMode { get; private set; }
+    public bool FloatingPetOpen => DesktopMode && IsOpen;
+    bool visible, restore, switchingToTraining;
+    int viewRevision;
+    const string ModeKey = "WindowsPetDesktopMode";
+    const string EnabledKey = "PetWidgetEnabled";
     static bool IsolatedSmoke => CompanionProtocol.HasArgument("--focus-smoke");
-    static bool UsesWidgetPreference => !IsolatedSmoke && !DemoProfile.IsActive;
-    static void SaveWidgetPreference(bool enabled) {if(UsesWidgetPreference)PlayerPrefs.SetInt("PetWidgetEnabled",enabled?1:0); }
+    // The old header switch wrote the same key for both enabled and disabled users.
+    public static bool PreferDesktopPet(int savedMode, bool hasWidgetRecord) =>
+        savedMode == 1 || (savedMode != 0 && !hasWidgetRecord);
+    static bool UsesWidgetPreference => !IsolatedSmoke && !DemoProfile.IsActive &&
+        !AccountBuildSmoke.Enabled && !AiBuildSmoke.Enabled &&
+        string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CATQUEST_TASK_TEST_STORE"));
+    void Remember(bool enabled)
+    {
+        Enabled = enabled;
+        if (!AppPlatform.WindowsDesktop || !UsesWidgetPreference) return;
+        PlayerPrefs.SetInt(ModeKey, DesktopMode ? 1 : 0);
+        PlayerPrefs.SetInt(EnabledKey, enabled ? 1 : 0);
+        PlayerPrefs.Save();
+    }
     public string Error { get; private set; }
     public string DirectoryPath { get; private set; }
     public string OwnerId { get; private set; }
     public bool Enabled { get; private set; }
-    public bool IsUnlocked => AppPlatform.SupportsPetWidget && (!AppPlatform.MacDesktop || GameDataManager.Instance.IsReady)
+    public bool IsUnlocked => AppPlatform.SupportsPetWidget && GameDataManager.Instance.IsReady
         && GameDataManager.Instance.Service.CanAccess(ProgressionFeature.Focus);
-    MacPetWidget macPet;
-    bool restoreMacPet;
+    DesktopPetWidget pet;
     FocusController focus;
     SqlitePlayerService service;
     Process process;
@@ -49,10 +66,14 @@ public sealed class CompanionHost : MonoBehaviour
         OwnerId=Guid.NewGuid().ToString("N");
         DirectoryPath=Path.Combine(Application.temporaryCachePath,"Companion",OwnerId);
         if (CompanionProtocol.HasArgument("--focus-smoke")) Directory.CreateDirectory(DirectoryPath);
-        if (AppPlatform.MacDesktop) {
-            macPet = new MacPetWidget();
-            restoreMacPet = macPet.RestoreOnLaunch;
-        } else Enabled=IsUnlocked && UsesWidgetPreference && PlayerPrefs.GetInt("PetWidgetEnabled",0)==1;
+        if (AppPlatform.SupportsPetWidget) {
+            pet = new DesktopPetWidget();
+            DesktopMode = AppPlatform.MacDesktop || (UsesWidgetPreference
+                ? PreferDesktopPet(PlayerPrefs.GetInt(ModeKey, -1), PlayerPrefs.HasKey(EnabledKey))
+                : CompanionProtocol.HasArgument("--desktop-pet"));
+            restore = AppPlatform.MacDesktop ? pet.RestoreOnLaunch :
+                UsesWidgetPreference ? PlayerPrefs.GetInt(EnabledKey, 0) == 1 : DesktopMode && pet.RestoreOnLaunch;
+        }
         focus.Changed+=PublishIfOpen;
         service=GameDataManager.Instance.Service;service.Changed+=PublishIfOpen;
     }
@@ -60,37 +81,75 @@ public sealed class CompanionHost : MonoBehaviour
     {
         if (!AppPlatform.SupportsPetWidget) { Error = AppPlatform.DesktopMessage; return; }
         if(enabled && !IsUnlocked) { Error=GameDataManager.Instance.Service.AccessMessage(ProgressionFeature.Focus); return; }
-        if (macPet != null) {
-            restoreMacPet = false;
-            if (enabled) Open();
-            else CloseWindow();
-            return;
-        }
-        Enabled=enabled; SaveWidgetPreference(enabled);
-        if(enabled) Open(); else CloseWindow();
+        restore = false;
+        if (enabled) Open(); else CloseWindow();
     }
-    public bool Open() => Launch(true);
-    public void WarmUp() { if (!IsRunning) Launch(false); }
+    public bool SelectDesktopMode(bool desktop)
+    {
+        if (!AppPlatform.WindowsDesktop || updateShutdown || GameDataManager.Instance.IsShuttingDown) return false;
+        if (DesktopMode == desktop) return true;
+        Error = null;
+        bool showing = IsOpen;
+        DesktopMode = desktop;
+        if (showing) {
+            // Invalidate requests already in the pipe before changing the visible view.
+            viewRevision++;
+            dirty = true;
+            if (desktop && authenticated) pipe.Send("hide");
+            if (!Launch(true)) {
+                DesktopMode = !desktop;
+                visible = true;
+                if (authenticated && !DesktopMode) pipe.Send("show");
+                return false;
+            }
+            switchingToTraining = !desktop && !authenticated;
+            if (!desktop) pet.Close(false);
+        }
+        Remember(showing || restore);
+        return true;
+    }
+    public bool Open()
+    {
+        restore = false;
+        if (Launch(true)) { Remember(true); return true; }
+        return RestoreTrainingWindow(Error);
+    }
+    bool RestoreTrainingWindow(string reason)
+    {
+        if (!AppPlatform.WindowsDesktop || !DesktopMode || !IsUnlocked || updateShutdown) return false;
+        DesktopMode = false;
+        if (!Launch(true)) {
+            DesktopMode = true;
+            Error = reason + " " + Error;
+            return false;
+        }
+        Remember(true);
+        Error = reason + " Using the training window.";
+        Debug.LogWarning(Error);
+        return true;
+    }
+    public void WarmUp() { if (!DesktopMode && !IsRunning && !restore) Launch(false); }
     bool Launch(bool show)
     {
         if (!AppPlatform.SupportsPetWidget) { Error = AppPlatform.DesktopMessage; return false; }
         if(updateShutdown) return false;
         if(show && !IsUnlocked) { Error=GameDataManager.Instance.Service.AccessMessage(ProgressionFeature.Focus); return false; }
-        if (macPet != null) {
+        Error = null;
+        if (DesktopMode) {
             if (!show) return false;
-            Enabled = visible = macPet.Open(out string error);
+            visible = pet.Open(out string error);
             Error = error;
             return visible;
         }
-        if(closing && IsRunning) { Error="Pet Widget is closing. Try again shortly."; return false; }
+        if(closing && TrainingRunning) { Error="Pet Widget is closing. Try again shortly."; return false; }
         visible = show;
-        if(IsRunning) { if(authenticated) pipe.Send(show ? "show" : "hide"); return true; }
+        if(TrainingRunning) { if(authenticated) pipe.Send(show ? "show" : "hide"); return true; }
 #if UNITY_EDITOR
         string executable=Path.GetFullPath("Builds/Windows/CatQuest.exe");
 #else
         string executable=Process.GetCurrentProcess().MainModule.FileName;
 #endif
-        if(!File.Exists(executable)) { Error="Build the Windows player first, then reopen Pet Widget."; return false; }
+        if(!File.Exists(executable)) { visible=false; Error="Build the Windows player first, then reopen Pet Widget."; return false; }
         try
         {
             process?.Dispose(); process = null;
@@ -122,34 +181,59 @@ public sealed class CompanionHost : MonoBehaviour
     }
     public void CloseWindow()
     {
-        visible = false;
-        if (macPet != null) { Enabled = false; macPet.Close(false); return; }
-        if (authenticated) pipe?.Send("hide");
+        restore = visible = switchingToTraining = false;
+        Remember(false);
+        if (pet?.IsOpen == true) pet.Close(false);
+        if (authenticated) pipe.Send("hide");
     }
-    public void BeginUpdateShutdown() { updateShutdown=true; closing=true; visible=false; macPet?.Close(true); if(authenticated) pipe?.Send("close"); }
-    public void CancelUpdateShutdown() { updateShutdown=false; restoreMacPet = macPet != null && Enabled; }
+    public void BeginUpdateShutdown()
+    {
+        updateShutdown = closing = true;
+        visible = false;
+        if (pet?.IsOpen == true) pet.Close(true);
+        if (authenticated) pipe.Send("close");
+    }
+    public void CancelUpdateShutdown() { updateShutdown = false; restore = Enabled; }
     void OnDisable()
     {
-        // A disabled host (including an Editor reload) must not leave an
-        // unresponsive native panel floating above other applications.
-        if (macPet != null && macPet.IsOpen) { macPet.Close(true); restoreMacPet = Enabled; }
+        if (pet?.IsOpen == true) { pet.Close(true); restore = Enabled; }
     }
     void Update()
     {
-        if (macPet != null) {
-            if (updateShutdown || GameDataManager.Instance.IsShuttingDown) return;
-            if (restoreMacPet && IsUnlocked && GameDataManager.Instance.Ready.IsCompletedSuccessfully
-                && GameDataManager.Instance.Ready.Result.Succeeded) SetEnabled(true);
-            if (!macPet.IsOpen) return;
-            if (!IsUnlocked) { SetEnabled(false); return; }
-            var command = macPet.Poll(focus, OwnerId);
-            if (command != null) _ = ExecuteAsync(command);
-            return;
+        var manager = GameDataManager.Instance;
+        if (!updateShutdown && manager && !manager.IsShuttingDown) {
+            if (restore && IsUnlocked && manager.Ready.IsCompletedSuccessfully &&
+                manager.Ready.Result.Succeeded && (!closing || !TrainingRunning)) SetEnabled(true);
+            if (visible && !IsUnlocked) SetEnabled(false);
+            if (FloatingPetOpen) {
+                var command = pet.Poll(focus, OwnerId);
+                if (command != null) _ = ExecuteAsync(command);
+                if (!pet.IsOpen && visible) {
+                    Error = "The desktop pet stopped.";
+                    if (!RestoreTrainingWindow(Error)) {
+                        Debug.LogWarning(Error);
+                        CloseWindow();
+                    }
+                }
+            }
         }
+        // A hidden training process still needs heartbeats, including during desktop mode.
         if (process == null) return;
         if (process.HasExited) {
             pipe?.Dispose(); pipe = null; process.Dispose(); process = null;
-            if (!updateShutdown) { Enabled=false; SaveWidgetPreference(false); }
+            authenticated = closing = false;
+            if (!updateShutdown && !DesktopMode && visible && !restore) {
+                visible=false;
+                if (switchingToTraining && IsUnlocked) {
+                    DesktopMode=true;
+                    bool restored = Launch(true);
+                    Remember(restored);
+                    Error = "The training window stopped before it connected. " +
+                        (restored ? "Restored the desktop pet." : Error);
+                    Debug.LogWarning(Error);
+                } else Remember(false);
+            }
+            switchingToTraining=false;
             return;
         }
         if (pipe.Stopped) {
@@ -160,14 +244,15 @@ public sealed class CompanionHost : MonoBehaviour
             if (!authenticated) {
                 if (frame != token) { pipe.Dispose(); return; }
                 authenticated = true;
+                switchingToTraining = false;
                 dirty = true;
                 if (closing) pipe.Send("close");
-                else pipe.Send(visible ? "show" : "hide");
+                else pipe.Send(visible && !DesktopMode ? "show" : "hide");
             } else if (!closing) {
                 CompanionCommand command;
                 try { command = JsonUtility.FromJson<CompanionCommand>(frame); }
                 catch (ArgumentException) { pipe.Dispose(); return; }
-                _ = HandleCommandAsync(command);
+                if (!DesktopMode && visible && command?.viewRevision == viewRevision) _ = HandleCommandAsync(command);
             }
         }
         if (!authenticated || closing) return;
@@ -217,8 +302,8 @@ public sealed class CompanionHost : MonoBehaviour
             case "cancel": return await focus.CancelAsync();
             case "retry": return await focus.RetrySettlementAsync();
             case "hide":
-                if (macPet != null) SetEnabled(false);
-                else { visible = false; Enabled = false; SaveWidgetPreference(false); }
+                if (DesktopMode) SetEnabled(false);
+                else { visible = false; Remember(false); }
                 return true;
             case "rest": if (focus.Phase != FocusPhase.Resting) return false; focus.EndRest(); return true;
             default: return false;
@@ -238,7 +323,7 @@ public sealed class CompanionHost : MonoBehaviour
         RefreshAura();
         dirty = false;
         lastSnapshot = new CompanionState {
-            requestId=requestId, accepted=accepted,
+            viewRevision=viewRevision, requestId=requestId, accepted=accepted,
             reduceMotion=service.ReduceMotion,
             focusTags=focus.Options.tagIds.Count == 0 ? null :
                 service.TagCatalog.Where(tag => focus.Options.tagIds.Contains(tag.id)).ToArray(),
@@ -253,7 +338,7 @@ public sealed class CompanionHost : MonoBehaviour
     {
         if(focus!=null) focus.Changed-=PublishIfOpen;
         if(service!=null)service.Changed-=PublishIfOpen;
-        macPet?.Close(true);
+        if (pet?.IsOpen == true) pet.Close(true);
         if (process != null && !process.HasExited) { if(authenticated) pipe?.Send("close"); process.CloseMainWindow(); }
         pipe?.Dispose();
         process?.Dispose();

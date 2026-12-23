@@ -55,7 +55,21 @@ public static class SqliteTaskCommandVerification
             async Task Same(string name) {
                 var actual = await repository.ReadAllForVerificationAsync();
                 check(actual.Succeeded, name + ": database read succeeds");
-                string expectedJson = Canonical(memory.Data), actualJson = Canonical(actual.Value);
+                var expected = PlayerDataStore.Copy(memory.Data);
+#if UNITY_EDITOR_WIN || UNITY_EDITOR_OSX
+                // This fixture starts empty. Every unique receipt paid once, including
+                // undone tasks. Compute the desktop-only field independently of the service.
+                var days = expected.focusSessions
+                    .Where(s => s.status == FocusSessionStatus.Completed || s.status == FocusSessionStatus.EndedEarly)
+                    .GroupBy(s => s.rewardDay).OrderBy(g => g.Key)
+                    .Select(g => new { day = g.Key, seconds = g.Sum(s => s.eligibleSeconds) }).ToList();
+                var latest = days.LastOrDefault();
+                expected.petBond = new PetBond {
+                    initialized = true, day = latest?.day, seconds = (latest?.seconds ?? 0) % 600,
+                    points = Math.Min(300, expected.history.Count * 3 + days.Sum(d => 2 * (int)(d.seconds / 600)))
+                };
+#endif
+                string expectedJson = Canonical(expected), actualJson = Canonical(actual.Value);
                 if (expectedJson != actualJson) {
                     File.WriteAllText(Path.Combine(folder, "expected.json"), expectedJson);
                     File.WriteAllText(Path.Combine(folder, "actual.json"), actualJson);

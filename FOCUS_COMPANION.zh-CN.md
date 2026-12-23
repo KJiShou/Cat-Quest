@@ -8,19 +8,31 @@
 
 训练场景填满圆角裁切背景，隐藏独立页标题和 Return to Dashboard，使用共用侧栏。各模式按需显示白色专注与休息卡，天空显示计时，湖景内有 Start Focus。标签框按名字不区分大小写搜索，选择替换旧标签并关闭，No tags 清空，点击外部或 Escape 关闭。奖励格复用 Task Details 的蓝色鱼币、EXP 格并补同风格券格，显示预览和已结算值。额度卡显示当日使用量及限制。
 
-## macOS 桌宠
+## Windows 与 Apple Silicon Mac 浮岛桌宠
 
-Apple Silicon Mac 上达到 2 级后，打开顶栏的 **Pet Widget**。拖动猫咪可以移动。右键单击或按住 Control 点猫咪，可开始专注、确认提前结束、结束休息或重试保存。菜单提供 S、M、L 三档大小。选择 **Hide pet** 后专注继续。普通窗口上方会显示猫咪，进入全屏时自动隐藏。
+达到 2 级解锁专注后，使用顶栏 **Pet Widget** 开关显示或隐藏伙伴。在 Windows 的 **Settings → Pet Widget Mode** 选择 **Desktop Pet**（浮岛猫）或 **Training Window**（原训练窗口）。两种模式沿用同一场专注和计时。首次进入时，本机有 `PetWidgetEnabled` 记录就沿用训练窗口，包括曾关闭的情况。没有记录时默认浮岛猫。手动切换后记住最近的选择。
 
-右键菜单的 **Timer** 一行可以选择 **Hover**（默认，悬停在桌宠或浮岛上时显示）或 **Always**（始终显示）。计时框跟随浮岛的可见区域居中，浮岛展开、收起或转向时会同步移动。靠近屏幕顶部时，计时框会移到岛下方。
+拖动猫咪或浮岛可以移动。靠近屏幕边缘时猫会转向，拔掉显示器后会回到可见桌面。猫咪在普通窗口上方显示，全屏时暂时隐藏。右键单击（Mac 也可按住 Control 单击）可开始专注、确认提前结束、结束休息或重试保存。菜单提供 **S**、**M**、**L** 三档大小。选择 **Hide pet** 后专注继续。
 
-待机和休息时，猫咪独自站在小浮岛上。开始专注后，浮岛向前伸展，橡果跳上来陪练。每次命中，橡果会弹起，刀光与橡果接触的地方会闪一下金色星光。专注结束时，橡果离开，浮岛缩回。右侧空间不足时，猫咪会原地转向左边。开启「减少动态效果」后，浮岛和角色以静态姿势展示。
+右键菜单的 **Timer** 一行可选 **Hover**（默认，悬停在猫或浮岛上时显示）或 **Always**（常显）。靠近屏幕顶部时，计时框移到岛下方。开关、显示器、位置、大小和计时显示方式各设备单独记忆。
 
-AppKit 面板和 Cat Quest 在同一进程运行。`MacPetWidget` 使用 `FocusController` 的计时，并把操作交给 `CompanionHost`。重启时恢复开关、显示器、位置、尺寸和计时显示方式。插件构建与打包见 [Mac 本地测试版](docs/mac-release.zh-CN.md)。
+猫咪的视线会跟随鼠标，摸头和摸身体会得到不同回应。它会舔爪、伸懒腰，平时约 5 分钟、休息时约 45 秒没有互动就会收刀，戴着面罩趴在前爪上睡觉。轻点猫咪可以叫醒它。专注期间会练剑和击打橡果，成功保存完成记录后可以触发庆祝。开启「减少动态效果」后，主要通过静态姿势和表情反馈。
 
-## Windows 伙伴窗口
+打开 **Pet profile** 查看五级亲密度。门槛依次为 0、20、60、150、300 点，逐步解锁蹭手、伸爪、翻身和行礼。每天前五次有效轻点各计 1 点，密集点击合并。首次完成一项有效任务加 3 点，当日结算的有效专注每累计 10 分钟加 2 点。隐藏桌宠也能通过任务和专注成长。
 
-Windows 应用启动时预先加载隐藏的伙伴进程，隐藏时开关仍为关闭；Pet Widget 随后直接显示已加载的 420×300 默认置顶窗口，浅色标题栏居中显示主程序发布的玩家名，包含 Pin、Minimize、Close。Close 来自 SimpleCasual Lobby_Popup_User_Info，置顶和最小化用 Lucide 图标，许可在 `Assets/Generated/Icons/WindowControls`。伙伴不读玩家存档。
+未初始化的旧存档按每项未撤销的完成记录 3 点、历史有效专注每满 10 分钟 2 点折算一次，合计最高 20 点。已有亲密度保留原样。亲密度随玩家备份恢复，也随启用的[云存档](Firebase/CLOUD_SYNC.zh-CN.md)同步。
+
+### Windows 托盘与绘制
+
+浮岛开启时，点击主窗口 **×** 会收进系统托盘。计时、桌宠和同步继续运行。单击托盘图标或再次启动 Cat Quest 可恢复主窗口。右键菜单可打开主窗口、显示或隐藏桌宠、按原保存和确认流程退出。即使通知已关闭，收起主窗后再隐藏猫也会保留托盘入口。使用训练窗口或关闭桌宠时，主窗口沿用原退出流程。
+
+[DesktopPetWidget](Assets/Scripts/Desktop/Companion/DesktopPetWidget.cs) 将 Windows 原生分层窗口和 Mac AppKit 面板接到同一个 `CompanionHost` 与 `FocusController`。Windows 在独立线程绘制，两端共用[关节姿势计算](Tools/MacPet/PetPose.inc)、动作数据和素材。Mac 打包见 [Mac 本地测试版](docs/mac-release.zh-CN.md)。
+
+工程已包含 Windows x64 插件。需要重建时，关闭已加载插件的 Editor，准备 Python 3、CMake 和 Visual Studio C++ 工具，执行 `python -B Tools/WindowsPet/build.py`。设置环境变量 `CQ_PET_HIT_TEST=1` 可在独立的 Windows 测试桌面验证透明区域点击穿透。使用 Unity 的 `AppUpdateReleaseBuild.BuildWindowsVerificationBatch` 生成隔离开发包，将 `CATQUEST_BUILD_DIR` 指向尚未创建的绝对路径，指定与当前 Editor 对应的 `CATQUEST_UNITY_VERSION`。再按实际输出路径执行 `Tools/Verify-DesktopPetWindows.ps1 -Executable Builds/WindowsPet/PetQA/CatQuest.exe`。测试插件缺失时的回退行为，可另做一份不带 `CatQuestWindowsPet.dll` 的开发包副本，将 `-Executable` 指向该副本并传入 `-ExpectMissingPlugin`。
+
+## Windows 训练窗口
+
+选择 **Training Window** 后，按需开启 **Preload at startup** 可在下次启动时预加载隐藏的伙伴进程。顶栏 Pet Widget 开关显示或隐藏 420×300 默认置顶窗口，浅色标题栏居中显示主程序发布的玩家名，包含 Pin、Minimize、Close。Close 来自 SimpleCasual Lobby_Popup_User_Info，置顶和最小化用 Lucide 图标，许可在 `Assets/Generated/Icons/WindowControls`。伙伴不读玩家存档。
 
 Pin 切换置顶，缩放不改变该状态。伙伴打开时即显示任务栏入口，最小化及恢复后继续保留；最小化不结束专注。UI 遮罩和原生窗口区域均为 16 像素圆角，随缩放刷新。标题栏下是完整训练画面，天空计时、水面会话操作，不显示任务、奖励、预设细节或悬停提示。
 
@@ -44,7 +56,7 @@ Window 根对象保留现有 `CompanionRoundedMask` / `Mask` 所需的 `CanvasRe
 
 - 直接编辑序列化控件，不运行旧整页或伙伴生成器。
 - Windows x64 启用场景顺序为 CatQuestBootstrap、IntroStory、CharacterHome，伙伴以独立参数启动同一 exe，分发完整构建目录。
-- Editor 伙伴预览查找 `Builds/Windows/CatQuest.exe`，Editor 保持计时权威。
+- Editor 训练窗口预览查找 `Builds/Windows/CatQuest.exe`，Editor 保持计时权威。
 
 [FocusController](Assets/Scripts/Shared/Tasks/FocusController.cs) 控制计时与结算，[CompanionHost](Assets/Scripts/Desktop/Companion/CompanionHost.cs) 管理伙伴连接。[专注验证](Assets/Editor/Shared/FocusImplementationVerification.cs)覆盖结算边界与重试。
 
