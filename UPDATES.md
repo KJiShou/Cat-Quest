@@ -2,6 +2,8 @@
 
 [English](UPDATES.md) | [简体中文](UPDATES.zh-CN.md)
 
+For joint Windows and Mac releases, follow the [desktop release guide](docs/desktop-release.zh-CN.md). Use the shared draft to publish the Windows package and feed together with the Mac installers.
+
 Cat Quest checks the public `KJiShou/Cat-Quest` GitHub release feed in the background once per release-player launch. Settings → Updates also checks manually. Network failure never blocks local tasks. Editor, development builds and smoke tests do not check automatically.
 
 Downloads are complete Windows ZIPs, not binary patches. The settings modal can be dismissed while downloading. Installation requires explicit **Restart & update** and is blocked during Focus, pending settlement, Rest, a running battle or a read-only save. It flushes pending settings, saves successfully, asks the owned Companion to close and waits for it before handing off to a standalone updater. It does not cancel Focus or grant rewards. The application and Companion use the same executable.

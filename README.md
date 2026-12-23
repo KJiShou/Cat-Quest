@@ -329,6 +329,7 @@ The open Editor consumes the request. Check the result's modification time and c
 | [Boss battles](BOSS_BATTLE.md) / [Equipment](EQUIPMENT.md) | Combat, progression and loadouts |
 | [AI](AI_IMPLEMENTATION.md) | Chat and confirmed task proposals |
 | [Browser edition / itch.io](docs/web-release.md) | Web build, platform differences, browser saves and upload steps |
+| [Desktop releases (Chinese)](docs/desktop-release.zh-CN.md) | Build Windows and macOS from one commit, verify the shared draft and publish |
 | [Mac local test build (Chinese)](docs/mac-release.zh-CN.md) | Apple Silicon / Mono build, native desktop pet, packaging and Mac smoke checks |
 | [Leaderboard](LEADERBOARD.md) / [Firebase setup](Firebase/SETUP.md) | Optional online ranking and deployment |
 | [Settings](SETTINGS.md) / [Sound](SOUND.md) | Preferences, tags, notifications and audio |

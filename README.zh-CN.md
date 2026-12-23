@@ -329,6 +329,7 @@ Editor 消费请求后，检查结果内容及修改时间，缺失或旧文件�
 | [Boss 战斗](BOSS_BATTLE.zh-CN.md) / [装备](EQUIPMENT.zh-CN.md) | 战斗、成长及搭配 |
 | [AI](AI_IMPLEMENTATION.zh-CN.md) | 聊天与确认后的任务建议 |
 | [网页试玩版 / itch.io](docs/web-release.zh-CN.md) | Web 构建、平台差异、浏览器存档与上传步骤 |
+| [双平台正式发布](docs/desktop-release.zh-CN.md) | 同一提交分别构建 Windows 和 Mac，汇总草稿、验证并发布 |
 | [Mac 本地测试版](docs/mac-release.zh-CN.md) | Apple Silicon / Mono 构建、原生桌宠、打包与实机检查 |
 | [排行榜](LEADERBOARD.zh-CN.md) / [Firebase 配置](Firebase/SETUP.zh-CN.md) | 可选在线排名及部署 |
 | [设置](SETTINGS.zh-CN.md) / [声音](SOUND.zh-CN.md) | 偏好、标签、通知及音频 |

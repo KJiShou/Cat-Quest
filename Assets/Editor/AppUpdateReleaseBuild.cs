@@ -12,6 +12,34 @@ using UnityEngine;
     [Serializable] public sealed class Request { public string version, outputDirectory, verificationProductName; public bool restoreVersion = true; public bool development; }
     const string RequestPath = "Temp/build-app-release.request";
     static AppUpdateReleaseBuild() { EditorApplication.update += Poll; }
+    // Both batch targets reuse the same checks as the existing Editor build requests.
+    public static void BuildDesktopBatch()
+    {
+        if (!Application.isBatchMode) throw new InvalidOperationException("Use Unity -batchmode.");
+        string expected = Environment.GetEnvironmentVariable("CATQUEST_UNITY_VERSION");
+        if (Application.unityVersion != expected)
+            throw new InvalidOperationException($"Expected Unity {expected}, running {Application.unityVersion}.");
+        bool mac = EditorUserBuildSettings.activeBuildTarget == BuildTarget.StandaloneOSX;
+        if (!mac && EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneWindows64)
+            throw new InvalidOperationException("Select StandaloneOSX or Win64.");
+        string output = Environment.GetEnvironmentVariable("CATQUEST_BUILD_DIR");
+        if (string.IsNullOrEmpty(output) || !Path.IsPathRooted(output) || Directory.Exists(output))
+            throw new InvalidOperationException("Set CATQUEST_BUILD_DIR to a new absolute directory.");
+        var request = new Request { version = PlayerSettings.bundleVersion, outputDirectory = output };
+        string path = mac ? "Temp/build-mac.request" : RequestPath;
+        string result = Path.ChangeExtension(path, "result");
+        Directory.CreateDirectory("Temp");
+        using (var writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write)))
+            writer.Write(JsonUtility.ToJson(request));
+        if (mac) MacBuild.Poll();
+        else Poll();
+        string message = File.Exists(result) ? File.ReadAllText(result) : "Missing build report.";
+        if (!message.StartsWith("PASS ") || !message.Contains("errors=0") ||
+            !message.Contains(output) || !Directory.Exists(output))
+            throw new InvalidOperationException(message);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(output), "build-result.txt"), message);
+    }
+
     static void Poll()
     {
         if (EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode || !File.Exists(RequestPath)) return;

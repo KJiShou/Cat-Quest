@@ -38,7 +38,7 @@ public static class MacBuild
         File.WriteAllText("Library/MacBuildVerification/build-result.txt", message);
         File.WriteAllText(ResultPath, message);
     }
-    static void Poll()
+    internal static void Poll()
     {
         if (EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode || BuildPipeline.isBuildingPlayer) return;
         string pending = SessionState.GetString(Pending, "");

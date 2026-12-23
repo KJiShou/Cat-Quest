@@ -2,6 +2,8 @@
 
 [English](UPDATES.md) | [简体中文](UPDATES.zh-CN.md)
 
+双平台正式发布请使用[统一发布流程](docs/desktop-release.zh-CN.md)。下文的 Windows 打包说明可单独用于验证，正式版在同一草稿中汇总两端文件。
+
 正式 Windows 版本启动后会在后台检查一次更新。用户也可以打开 **Settings → Updates** 检查、下载，再选择 **Restart & update**。下载的是完整程序 ZIP，不是增量补丁；用户无需手动解压覆盖。关闭弹窗不取消下载。Editor、Development Build 和测试模式不会自动联网检查。
 
 更新源固定为现有 `KJiShou/Cat-Quest` 仓库的公开 Releases。不包含 GitHub token，也不会修改仓库可见性或自动发布。

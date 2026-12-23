@@ -113,3 +113,6 @@ InitTestScene*.unity*
 # Unity's local scene recovery copies; retain locally, do not ship as project scenes.
 /Assets/_Recovery/
 /Assets/_Recovery.meta
+
+# Python release tooling and repository tests
+__pycache__/

@@ -1,5 +1,7 @@
 # Cat Quest：Mac 本地测试版
 
+本文面向本地测试。签名、公证和 GitHub 正式发布请使用[双平台统一发布流程](desktop-release.zh-CN.md)。
+
 这是面向 Apple Silicon（M 系列）、macOS 12 或更高版本的桌面版，使用 Unity 6000.3.10f1 / Mono 构建。支持离线任务、成长和无边框桌宠。
 
 ## 在 Mac 上运行
