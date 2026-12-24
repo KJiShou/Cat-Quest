@@ -39,12 +39,51 @@ updateDownloads().catch(error => {
   console.warn('Using bundled download links',error);
 });
 const pet = document.querySelector('[data-pet]');
-pet.addEventListener('click', () => {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    pet.classList.toggle('loved');
+
+const sprite = pet.querySelector('span');
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const slash = new Image();
+slash.src = 'slash.webp';
+let attacking = false;
+let start = performance.now();
+let previous = -1;
+let request;
+
+function animate(now) {
+  let elapsed = Math.floor(Math.max(0, now - start) * 24 / 1000);
+  if (attacking && elapsed >= 12) {
+    attacking = false;
+    pet.classList.remove('attacking');
+    start = now;
+    elapsed = 0;
+  }
+  const frame = attacking ? elapsed : motion.matches ? 0 : elapsed % 15;
+  const columns = attacking ? 4 : 5;
+  if (frame !== previous) {
+    sprite.style.backgroundPosition =
+      (frame % columns) * 100 / (columns - 1) + '% ' + Math.floor(frame / columns) * 50 + '%';
+    previous = frame;
+  }
+  if (attacking || !motion.matches) request = requestAnimationFrame(animate);
+}
+function restart() {
+  cancelAnimationFrame(request);
+  start = performance.now();
+  animate(start);
+}
+pet.addEventListener('click', async () => {
+  if (attacking) return;
+  try {
+    await slash.decode();
+  } catch {
+    slash.src = 'slash.webp';
     return;
   }
-  pet.classList.remove('hop');
-  void pet.offsetWidth;
-  pet.classList.add('hop');
+  if (attacking) return;
+  attacking = true;
+  pet.classList.add('attacking');
+  restart();
 });
+motion.addEventListener('change', restart);
+restart();
+

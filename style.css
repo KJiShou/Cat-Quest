@@ -56,19 +56,11 @@ p{margin:9px auto 24px;max-width:420px;line-height:1.35}
 #version{background:#fff9df;transform:rotate(-3deg);padding:6px 15px}
 button:not(.kitty):active{transform:translateY(5px) scale(.94)}
 .kitty,.kitty:hover{width:47%;position:relative;align-self:flex-end;padding:0;border:0;background:none;box-shadow:none;transform:none;margin-bottom:-72px;user-select:none}
-.kitty img{display:block;width:100%;transform-origin:45% 91%;transition:transform .25s}
 .kitty:before{content:"";position:absolute;background:#49973766;bottom:4%;left:12%;width:70%;height:10%;border-radius:50%}
 .kitty:after{position:absolute;content:"✦";color:#ffdc44;top:21%;right:11%;font-size:60px;-webkit-text-stroke:3px #59302f;transform:rotate(12deg);text-shadow:32px -46px white;pointer-events:none}
-.kitty span{position:absolute;top:0;left:36%;color:#ff4565;font:900 65px Arial;-webkit-text-stroke:3px #39213a;opacity:0}
-.loved span{opacity:1;top:-13%}
 @media(prefers-reduced-motion:no-preference){
-.kitty:hover img{transform:rotate(4deg) scale(1.05,.95)}
-.hop img{animation:jump .65s}
-.hop span{animation:heart .95s}
 .sky i{animation:float 8s ease-in-out infinite alternate}
 @keyframes float{to{transform:translateX(34px)}}
-@keyframes jump{12%{transform:scale(1.15,.82)}37%{transform:translateY(-18%) scale(.92,1.1) rotate(-9deg)}68%{transform:scale(1.12,.86)}84%{transform:scale(.97,1.04)}}
-@keyframes heart{15%{opacity:0;transform:scale(.1)}36%{opacity:1;transform:translateY(-130%) scale(1.3) rotate(10deg)}70%{opacity:1}100%{opacity:0;transform:translateY(-205%) rotate(-10deg)}}
 }
 @media(max-width:980px){
 #download{flex-direction:column-reverse;padding:0 0 105px;gap:8px}
@@ -95,7 +87,6 @@ small{font-size:10px}
 #game{padding-top:22px}
 }
 @media(max-width:380px){nav a:nth-child(2){display:none}}
-.kitty img{position:relative}
 @media(max-width:980px){
 #download:before{width:820px}
 main{overflow:clip}
@@ -134,3 +125,26 @@ main{overflow:clip}
  .downloads small{font-size:clamp(9px,2.6vw,11px)}
 }
 
+
+.kitty{aspect-ratio:680/600;touch-action:manipulation}
+.kitty span{
+ position:absolute;pointer-events:none;transform:scaleX(-1);
+ background:url(idle.webp) 0 0/500% 300% no-repeat;
+ width:80.8824%;height:86.6667%;right:9.4118%;top:5.6667%;
+}
+.kitty.attacking span{
+ background-image:url(slash.webp);background-size:400% 300%;
+ width:164.7059%;height:135%;right:-19.7059%;top:-32.3333%;
+}
+.kitty.attacking:after{visibility:hidden}
+@media(max-width:980px){
+ .kitty,.kitty:hover{width:min(55vw,305px);left:4%}
+ .kitty span{z-index:1}
+}
+.brand span{width:56px;aspect-ratio:55/52;background:url(idle.webp) 0 0/500% 300% no-repeat}
+@media(max-width:600px){.brand span{width:42px}}
+@media(min-width:981px){
+ .kitty,.kitty:hover{width:42%;margin-right:-2%}
+ .downloads{position:relative;z-index:1}
+}
+main{overflow-x:clip}
