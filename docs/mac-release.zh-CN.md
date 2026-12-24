@@ -42,7 +42,9 @@ ZIP 保留了 Unix 执行权限。如果其他传输或解压工具丢失权限�
 ## 功能范围
 
 - 保留手动任务、Focus / Rest、奖励、角色成长、装备、Boss 和本地存档。End Early 和取消规则不变。
-- Windows 桌面通知和 Windows 自动更新不可用。
+- 信箱支持阅读邮件、领取奖励和查看更新通知。首次启用信箱时记录当前版本，此后升级到更高版本可领取一次对应的版本礼包。
+- [正式发布包](desktop-release.zh-CN.md)启动后检查更新，也可通过 Settings → Updates 手动检查。点击 Download 后可以关掉面板，下载完成后点击 Restart & update 安装。按需通过 macOS 授权。没有更新器的旧版需先手动安装一次正式包。
+- 本地 Unity 测试包没有 Sparkle 组件，无法直接安装更新。Windows 桌面通知仍不可用。
 - 与 Web 版一样，ChatGPT、Google 登录和排行榜联网入口不可用。
 - Mac 使用本机 SQLite 存档，与浏览器存档独立。当前 Mac 版不提供系统文件选择器，因此设置中的备份导入和导出不可用。
 - 完全退出应用后，可通过访达「前往文件夹」打开 `~/Library/Application Support/DefaultCompany/Cat Quest/`，备份包含 `catquest-data.sqlite3` 的存档目录。桌宠偏好单独保存在本机 PlayerPrefs 的 `MacPetWidget` 键中。

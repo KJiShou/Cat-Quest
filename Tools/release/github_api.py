@@ -88,7 +88,7 @@ def publish(rid):
     return api(f"{BASE}/{rid}", method="PATCH", data={"draft": False, "make_latest": "true"})
 
 
-def check_public(tag, manifest, names):
+def check_public(tag, manifest, names, appcast):
     latest = api(BASE + "/latest")
     if latest["tag_name"] != tag:
         raise RuntimeError("Latest has not switched to " + tag)
@@ -96,6 +96,9 @@ def check_public(tag, manifest, names):
     with urllib.request.urlopen(WEB + "/releases/latest/download/catquest-update.json", timeout=60) as r:
         if r.read(100000) != manifest:
             raise RuntimeError("Public Windows update feed does not match this release.")
+    with urllib.request.urlopen(WEB + "/releases/latest/download/appcast.xml", timeout=60) as r:
+        if r.read(128001) != appcast:
+            raise RuntimeError("Public Mac update feed does not match this release.")
     for name in names:
         url = f"{WEB}/releases/download/{tag}/{name}"
         with urllib.request.urlopen(

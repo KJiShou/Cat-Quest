@@ -43,9 +43,17 @@ public static class MailStorageVerification
             var letter = inbox.Letters().Single();
             check((await service.ReadLetterAsync(letter.Key)).Succeeded, "Opening a letter persists read state");
 
+            var mac = new CatQuest.Updates.ReleaseManifest {
+                version = "9.1.0", notes = "Mac release", size = 100, sha256 = new string('a', 64),
+                url = CatQuest.Updates.UpdateRules.Repository + "/releases/download/v9.1.0/CatQuest-9.1.0-mac-arm64.zip"
+            };
+            await inbox.StoreUpdateAsync(mac);
+            mac.notes = "Duplicate";
+            await inbox.StoreUpdateAsync(mac);
             offline = true;
             var cached = new MailInbox(service, path, Fetch, () => now);
             await cached.LoadCacheAsync();
+            check(cached.Update?.notes == "Mac release", "Offline Mac update survives repeated checks without duplicate mail");
             check(cached.Letters().Single().id == letter.id && !(await cached.ClaimAsync(letter)).Succeeded && service.FishCoins == 0,
                 "Offline letters are readable and require online approval to claim");
             offline = false;
