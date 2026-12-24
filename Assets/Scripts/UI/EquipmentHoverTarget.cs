@@ -16,6 +16,7 @@ public sealed class EquipmentHoverTarget : MonoBehaviour, IPointerEnterHandler, 
     public void Bind(EquipmentPageUI page,string id){owner=page;itemId=id;}
     public void OnPointerEnter(PointerEventData data)
     {
+        if (MobileMainNavigation.UseAdaptiveLayout) return;
         if(!owner||!owner.Ready||!button||(!masteryReward&&!button.IsInteractable()))return;
         string id=equippedSlot?GameDataManager.Instance.Service.EquippedItem(slot):itemId;
         owner.ShowHover(this,id,data.position);

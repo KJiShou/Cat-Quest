@@ -29,9 +29,11 @@ public sealed class MainMenuNavigation : MonoBehaviour
     }
     private SqlitePlayerService service;
     private UnityAction[] listeners;
+    private MobileMainNavigation mobileNavigation;
     private float nextClockCheck;
     private void Start()
     {
+        TryGetComponent(out mobileNavigation);
         service=GameDataManager.EnsureInstance().Service;
         service.Changed+=RefreshHeader;
         if(addBossTicket) addBossTicket.onClick.AddListener(OpenTicketExchange);
@@ -41,6 +43,12 @@ public sealed class MainMenuNavigation : MonoBehaviour
             buttons[i].onClick.AddListener(listeners[i]);
         }
         ShowPage(CanOpen(initialPage) ? initialPage : MainMenuPage.Dashboard); RefreshHeader();
+    }
+
+    public RectTransform GetVisibleTarget(MainMenuPage page)
+    {
+        var target = mobileNavigation ? mobileNavigation.GetVisibleTarget(page) : null;
+        return target ? target : buttons[(int)page].transform as RectTransform;
     }
     public bool ShowPage(MainMenuPage page)
     {
@@ -59,7 +67,14 @@ public sealed class MainMenuNavigation : MonoBehaviour
             var dashboard=pages[0].GetComponentInChildren<DashboardTasksUI>();
             if(dashboard && !dashboard.PrepareToLeavePage(()=>ShowPage(page))) return false;
         }
+        // Mounted timer and dialog controls must return to the page before
+        // Unity starts deactivating its hierarchy.
+        if (CurrentPage == MainMenuPage.Focus && page != CurrentPage &&
+            pages[(int)CurrentPage].TryGetComponent<FocusPanelUI>(out var focus))
+            focus.CloseMobilePresentation();
         if (service != null) _ = service.RefreshDateAsync();
+        if (page == MainMenuPage.Boss && CurrentPage != page && MobileMainNavigation.UseAdaptiveLayout)
+            bossOrigin = CurrentPage;
         CurrentPage=page;
         for(int i=0;i<pages.Length;i++) {
             pages[i].SetActive(i==index);
@@ -78,6 +93,13 @@ public sealed class MainMenuNavigation : MonoBehaviour
         fishCoins.text=service.FishCoins.ToString(); tickets.text=service.Tickets.ToString();
         if(addBossTicket) addBossTicket.interactable=service.IsReady;
     }
+    MainMenuPage bossOrigin;
+    internal void LeaveMobileBoss()
+    {
+        if (!ShowPage(bossOrigin)) ShowPage(MainMenuPage.Dashboard);
+    }
+
+    internal void OpenBossTickets(Button source) => ticketExchange.Open(service, source);
     private void OpenTicketExchange() => ticketExchange.Open(service, addBossTicket);
     private void OnApplicationFocus(bool focus) { if(focus && service!=null) { _ = service.RefreshDateAsync(); RefreshHeader(); } }
     private void OnDestroy()

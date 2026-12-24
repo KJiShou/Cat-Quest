@@ -13,6 +13,17 @@ public sealed class AiChatDraftCard : MonoBehaviour
     public Button review, dismiss;
     public void Bind(AiTaskDraft draft, Action edit, Action cancel)
     {
+        float units = MobileDesignTokens.Units(transform);
+        if (units > 0)
+        {
+            foreach (var label in new[] { title, summary, schedule, subtasks, changes, state })
+                MobileDesignTokens.MinimumFont(label, MobileDesignTokens.FontBody * units);
+            foreach (var action in new[] { review, dismiss })
+            {
+                MobileDesignTokens.MinimumHeight((RectTransform)action.transform, MobileDesignTokens.ListRowHeight * units);
+                MobileDesignTokens.MinimumFont(action.GetComponentInChildren<TMP_Text>(true), MobileDesignTokens.FontBody * units);
+            }
+        }
         var task=draft.task;
         title.richText=summary.richText=schedule.richText=subtasks.richText=changes.richText=false;
         title.text=task.title; summary.text=task.description;

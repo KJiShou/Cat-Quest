@@ -106,6 +106,50 @@ public sealed class BossBattleActors : MonoBehaviour
     public float CatAnimationSpeed => catAnimator ? (IsHitStopped?catResumeSpeed:catAnimator.speed) : 0;
     public Transform Cat => cat;
     public Transform Boss => boss;
+    Vector3 authoredHome, stageBoss;
+    Camera mobileCamera;
+    float framedAspect;
+    Vector3 previewCameraPosition, duelCameraPosition;
+
+    // Reframe the live stage only. Keep the original camera depth, sword range and run duration.
+    void FrameMobileStage()
+    {
+        if (!mobileCamera || victoryPlaying || exiting) return;
+        float aspect = (float)Screen.width / Mathf.Max(1, Screen.height);
+        if (Mathf.Approximately(aspect, framedAspect)) return;
+        framedAspect = aspect;
+        bool tall = aspect < 1;
+        // The Old Forest actors are smaller in world space than the forest and lava casts.
+        float span = originalBossId == 2 ? 17f : 21.5f;
+        float separation = stageBoss.x - authoredHome.x;
+        float height = tall ? Mathf.Max(span, span * .405f / aspect)
+            : Mathf.Max(span * .62f, separation / (.49f * aspect));
+        float width = height * aspect;
+        home = authoredHome;
+        if (tall) home.x = stageBoss.x - Mathf.Min(separation, .47f * width);
+        if (!combatActive && RunProgress < 1f)
+        {
+            var position = home;
+            position.x = Mathf.Lerp(home.x, stageBoss.x - Mathf.Abs(bossScale.x) * 1.25f, RunProgress);
+            cat.position = position;
+        }
+        var camera = mobileCamera.transform;
+        float depth = stageBoss.z - camera.position.z;
+        previewCameraPosition = new Vector3((home.x + stageBoss.x) * .5f, stageBoss.y + height * .15f, camera.position.z);
+        duelCameraPosition = previewCameraPosition;
+        duelCameraPosition.x = stageBoss.x - Mathf.Abs(bossScale.x) * .625f;
+        duelCameraPosition.y += height * .04f;
+        FollowApproach();
+        mobileCamera.fieldOfView = 2 * Mathf.Atan(height / (2 * depth)) * Mathf.Rad2Deg;
+    }
+    // Use absolute endpoints so hit shake, re-entry and orientation changes cannot accumulate drift.
+    void FollowApproach()
+    {
+        if (!mobileCamera) return;
+        float follow = UiMotion.Reduced ? 0 : Mathf.SmoothStep(0, 1, RunProgress);
+        mobileCamera.transform.position = Vector3.Lerp(previewCameraPosition, duelCameraPosition, follow);
+    }
+
     public void Bind(Transform root)
     {
         if(stage==root) return;
@@ -115,7 +159,11 @@ public sealed class BossBattleActors : MonoBehaviour
         if(!originalBoss){originalBoss=stage.Find("Orc");originalBossId=2;}
         if(!originalBoss){originalBoss=stage.Find("Demon");originalBossId=3;}
         boss=originalBoss;
-        home=cat.position;bossScale=boss.localScale;
+        home=authoredHome=cat.position;bossScale=boss.localScale;
+        stageBoss=boss.position;
+        mobileCamera=MobileMainNavigation.UseAdaptiveLayout && stageCamera ? stageCamera.GetComponent<Camera>() : null;
+        framedAspect=0;
+        FrameMobileStage();
         catPose=new PoseSnapshot(cat);originalBossPose=bossPose=new PoseSnapshot(boss);
         catAnimator=cat.GetComponentInChildren<Animator>();catAnimator.runtimeAnimatorController=catController;
         catRenderers=cat.GetComponentsInChildren<SpriteRenderer>();
@@ -157,6 +205,7 @@ public sealed class BossBattleActors : MonoBehaviour
         if(catAnimator.isActiveAndEnabled)catAnimator.Rebind();
         if(bossAnimator.isActiveAndEnabled)bossAnimator.Rebind();
         cat.position=home;RunProgress=0;catFlash=bossFlash=0;
+        FollowApproach();
         Play(catAnimator,"Idle");Play(bossAnimator,"Idle");Tint(catRenderers,Color.white);Tint(bossRenderers,Color.white);
     }
     public void StartRun(){RunProgress=0;Play(catAnimator,"Run");}
@@ -166,6 +215,7 @@ public sealed class BossBattleActors : MonoBehaviour
         // Keep the authored ground height. Stop within sword reach of the boss.
         var dest=home;dest.x=boss.position.x-Mathf.Abs(bossScale.x)*1.25f;
         cat.position=Vector3.Lerp(home,dest,RunProgress);
+        FollowApproach();
         return RunProgress>=1;
     }
     Vector3 exitFrom,exitTo;
@@ -317,6 +367,7 @@ public sealed class BossBattleActors : MonoBehaviour
     void Update()
     {
         catRecoil.Remove();bossRecoil.Remove();RemoveCameraOffset();
+        FrameMobileStage();
         if(UiMotion.Reduced){ReleaseHitStop(true);shakeRemaining=0;catRecoil.Clear();bossRecoil.Clear();StopSlash();}
         if(victoryPlaying)return;
         if(IsHitStopped){

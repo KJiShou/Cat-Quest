@@ -55,14 +55,14 @@ public sealed class AppUpdatePanel : MonoBehaviour
     void Update()
     {
         if (!IsOpen) return;
-        if (Input.GetKeyDown(KeyCode.Escape)) Dismiss();
+        if (UiInput.BackPressed) Dismiss();
         if (controller.State == AppUpdateState.Ready && lastBlock != AppUpdateController.RestartBlockReason()) Refresh();
-        if (Input.GetKeyDown(KeyCode.Tab) && EventSystem.current)
+        if (UiInput.TabPressed && EventSystem.current)
         {
             var controls = new[] { primary, later, close }.Where(b => b.IsInteractable()).ToArray();
             if (controls.Length == 0) return;
             int index = System.Array.FindIndex(controls, b => b.gameObject == EventSystem.current.currentSelectedGameObject);
-            int direction = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? -1 : 1;
+            int direction = UiInput.ShiftHeld ? -1 : 1;
             EventSystem.current.SetSelectedGameObject(controls[(index + direction + controls.Length) % controls.Length].gameObject);
         }
     }

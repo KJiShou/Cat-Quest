@@ -16,6 +16,8 @@ public sealed class TaskCalendarDayUI : MonoBehaviour
         Date = date;
         dateButton.onClick.RemoveAllListeners(); dateButton.onClick.AddListener(() => owner.SelectDate(date));
         dateLabel.text = date.Day.ToString();
+        float units = MobileDesignTokens.Units(transform);
+        MobileDesignTokens.MinimumFont(dateLabel, MobileDesignTokens.FontBody * units);
         bool today = date == owner.Service.LocalNow.Date;
         dateLabel.color = today ? Color.white : date.Month == month ? TaskUIBuilder.Ink : TaskUIBuilder.ScheduleInk;
         todayMark.gameObject.SetActive(today);
@@ -23,6 +25,37 @@ public sealed class TaskCalendarDayUI : MonoBehaviour
         var todos = data.items.FindAll(i => !i.view.task.daily);
         var daily = data.items.FindAll(i => i.view.task.daily);
         bool hasFooter = daily.Count > 0 || data.missed > 0;
+        if (units > 0)
+        {
+            foreach (var button in taskButtons) button.gameObject.SetActive(false);
+            dailyButton.gameObject.SetActive(false);
+            // Use one hit surface. The count belongs under the date, never over its digits.
+            int count = data.items.Count + data.missed;
+            moreButton.gameObject.SetActive(count > 0);
+            moreButton.enabled = false;
+            moreLabel.text = count > 99 ? "99+" : count.ToString();
+            moreLabel.alignment = TextAlignmentOptions.Center;
+            moreLabel.enableAutoSizing = false;
+            moreLabel.fontSize = 12 * units;
+            moreLabel.color = TaskUIBuilder.Ink;
+            MobileTheme.Surface(dateButton.image, 13 * units, count > 0 ? MobileTheme.Mist : Color.clear);
+            MobileTheme.Surface(selection, 13 * units, MobileTheme.Sky);
+            MobileTheme.Pill(todayMark, 24 * units, MobileTheme.Navy);
+            MobileTheme.Pill(moreButton.image, 17 * units, new Color32(162, 231, 255, 255));
+            moreButton.image.raycastTarget = false;
+            moreLabel.raycastTarget = false;
+            Center((RectTransform)moreButton.transform, -11, 30, 17, units);
+            var header = (RectTransform)todayMark.transform.parent;
+            header.GetComponent<Image>().enabled = false;
+            Center(header, 10, 32, 24, units);
+            TaskUIBuilder.Stretch(dateLabel.rectTransform);
+            dateLabel.alignment = TextAlignmentOptions.Center;
+            dateLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            dateLabel.raycastTarget = false;
+            selection.raycastTarget = todayMark.raycastTarget = false;
+            if (dateButton.targetGraphic) dateButton.targetGraphic.raycastTarget = true;
+            return;
+        }
         const int headerHeight = 36, rowHeight = 23;
         int availableHeight = cellHeight - headerHeight - (hasFooter ? 25 : 2);
         int slots = Mathf.Clamp(availableHeight / rowHeight, 0, taskButtons.Length);
@@ -66,6 +99,13 @@ public sealed class TaskCalendarDayUI : MonoBehaviour
         Place(moreRect, 4, rowHeight);
         moreRect.offsetMin = new Vector2(52, moreRect.offsetMin.y);
     }
+    static void Center(RectTransform rect, float y, float width, float height, float units)
+    {
+        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * .5f;
+        rect.sizeDelta = new Vector2(width, height) * units;
+        rect.anchoredPosition = Vector2.up * (y * units);
+    }
+
     static void Place(RectTransform rect, float top, float height)
     {
         rect.anchorMin = new Vector2(0, 1); rect.anchorMax = Vector2.one; rect.pivot = new Vector2(.5f, 1);

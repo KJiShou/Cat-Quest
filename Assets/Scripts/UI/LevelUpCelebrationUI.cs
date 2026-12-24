@@ -21,6 +21,8 @@ public sealed class LevelUpCelebrationUI : MonoBehaviour
     float elapsed;
     Vector3 badgeScale;
     Quaternion rayRotation;
+    Rect fittedSafeArea;
+    Vector2 fittedPanelSize;
     bool showing;
     public bool IsShowing => showing;
     public int PendingCount => pending.Count;
@@ -46,8 +48,16 @@ public sealed class LevelUpCelebrationUI : MonoBehaviour
     void Update()
     {
         var rect=(RectTransform)transform;
-        float scale=Mathf.Min(rect.rect.width/2560f,rect.rect.height/1440f);
-        design.localScale=Vector3.one*scale;
+        if (MobileMainNavigation.UseAdaptiveLayout)
+        {
+            if (!showing && pending.Count == 0) return;
+            FitPhone(rect);
+        }
+        else
+        {
+            float scale=Mathf.Min(rect.rect.width/2560f,rect.rect.height/1440f);
+            design.localScale=Vector3.one*scale;
+        }
         // Keep the reference's lower background aligned to the fitted content,
         // while extending it to the viewport edges independently of that content.
         if(footer && footerSource) {
@@ -67,6 +77,9 @@ public sealed class LevelUpCelebrationUI : MonoBehaviour
             showing=true; elapsed=0; fade.alpha=0;
             badge.localScale=badgeScale*.82f;
             panel.SetActive(true); continueButton.interactable=false;
+            // Use the panel's authored sorting order above the reward flights.
+            if (MobileMainNavigation.UseAdaptiveLayout && panel.TryGetComponent<Canvas>(out var overlay))
+                overlay.overrideSorting = true;
         }
         elapsed+=Time.unscaledDeltaTime;
         bool reduced=UiMotion.Reduced;
@@ -79,7 +92,7 @@ public sealed class LevelUpCelebrationUI : MonoBehaviour
             continueButton.interactable=true;
             if(EventSystem.current) EventSystem.current.SetSelectedGameObject(continueButton.gameObject);
         }
-        if(continueButton.interactable && Input.GetKeyDown(KeyCode.Escape)) Dismiss();
+        if(continueButton.interactable && UiInput.BackPressed) Dismiss();
         // Keep keyboard navigation inside the modal, including after background page updates.
         if(showing && continueButton.interactable && EventSystem.current) {
             var selected=EventSystem.current.currentSelectedGameObject;
@@ -87,6 +100,52 @@ public sealed class LevelUpCelebrationUI : MonoBehaviour
                 EventSystem.current.SetSelectedGameObject(continueButton.gameObject);
         }
     }
+    // The SimpleCasual artwork has wide decorative margins. Fit its central
+    // badge and reward ribbon, keeping the action independent of that scale.
+    void FitPhone(RectTransform rect)
+    {
+        var safe = Screen.safeArea;
+        if (fittedSafeArea == safe && fittedPanelSize == rect.rect.size) return;
+        var canvas = rect.GetComponentInParent<Canvas>().rootCanvas;
+        var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, safe.min, camera, out var min)
+            || !RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, safe.max, camera, out var max)) return;
+
+        float u = MobileDesignTokens.Units(rect);
+        var size = max - min;
+        bool stacked = size.x < size.y * 1.4f;
+        float actionSpace = stacked ? 88 * u : 0;
+        float scale = Mathf.Min(size.x / (stacked ? 1020 : 1740), (size.y - actionSpace) / 1400, .44f * u);
+        if (scale <= 0) return;
+        fittedSafeArea = safe;
+        fittedPanelSize = rect.rect.size;
+        design.localScale = Vector3.one * scale;
+        design.anchoredPosition = (max + min) * .5f - rect.rect.center + Vector2.up * (actionSpace * .5f);
+
+        float dp = u / scale;
+        var button = (RectTransform)continueButton.transform;
+        float width = stacked ? Mathf.Min(size.x - 36 * u, 340 * u) : Mathf.Min(size.x * .3f, 190 * u);
+        button.anchorMin = button.anchorMax = Vector2.one * .5f;
+        button.sizeDelta = new Vector2(width / scale, 52 * dp);
+        button.anchoredPosition = stacked
+            ? Vector2.up * ((48 * u - (size.y + actionSpace) * .5f) / scale)
+            : new Vector2((size.x * .5f - width * .5f - 18 * u) / scale, -514);
+        MobileTheme.TintStates(continueButton);
+        MobileTheme.Pill(continueButton.image, button.rect.height, MobileTheme.Action);
+        var label = continueButton.GetComponentInChildren<TMP_Text>(true);
+        label.color = TaskUIBuilder.Ink;
+        TaskUIBuilder.Stretch(label.rectTransform, 12 * dp, 12 * dp, 4 * dp, 4 * dp);
+        MobilePopupLayout.FitText(label, 18 * dp, 15 * dp);
+        MobilePopupLayout.FitText(info, Mathf.Min(64, 19 * dp), 42);
+        var caption = (RectTransform)level.transform.parent.Find("Text_Level");
+        caption.sizeDelta = new Vector2(236, 64);
+        foreach (var amount in new[] { fish, tickets })
+        {
+            amount.rectTransform.sizeDelta = new Vector2(186, 59);
+            MobilePopupLayout.FitText(amount, Mathf.Min(48, 15 * dp), 30);
+        }
+    }
+
     public void Dismiss()
     {
         if(!showing || !continueButton.interactable) return;

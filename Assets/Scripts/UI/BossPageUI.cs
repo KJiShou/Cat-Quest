@@ -64,23 +64,52 @@ public sealed class BossPageUI : MonoBehaviour
     public BattleSimulation Simulation => simulation;
     public bool IsBattling => attempt!=null && !settlementPending;
     public int SelectedBoss => selected;
+    public MobileBossUI Mobile { get; private set; }
     public void Awake()
     {
         healthFeedback=catHealth.GetComponent<PlayerHealthFeedback>();
         bossHealthFeedback=bossBar.GetComponent<PlayerHealthFeedback>();
         bossHealthRestPosition=((RectTransform)bossBar.transform).anchoredPosition;
+        if (MobileMainNavigation.UseAdaptiveLayout)
+        {
+            // Keep damage and health in the same viewport as the fighters.
+            catHealth.SetParent(arena.transform, false);
+            catDamage.transform.SetParent(arena.transform, false);
+            // The prompt keeps its own canvas and covers the whole screen.
+            confirmation.transform.SetParent(GetComponentInParent<Canvas>().rootCanvas.transform, false);
+        }
         damageNumbers=GetComponent<BattleDamageNumbers>()??gameObject.AddComponent<BattleDamageNumbers>();
         damageNumbers.Initialize(catDamage,criticalIcon);catDamage.gameObject.SetActive(false);bossDamage.gameObject.SetActive(false);
         for(int i=0;i<masteryParticles.Length;i++)masteryParticles[i].Bind(masteryIcons[i].rectTransform);
         service=GameDataManager.EnsureInstance().Service;
+        if (MobileMainNavigation.UseAdaptiveLayout)
+        {
+            var prefab = Resources.Load<MobileBossUI>("UI/MobileBossUI");
+            Mobile = Instantiate(prefab, arena.transform.parent, false);
+            Mobile.Bind(this, service);
+        }
         action.onClick.AddListener(Action);
         stageButton.onClick.AddListener(ShowStages);
         closeStages.onClick.AddListener(()=>stagePicker.SetActive(false));
-        for(int i=0;i<stageChoices.Length;i++){int id=i+1;stageChoices[i].onClick.AddListener(()=>SelectStage(id,0));}
-        masterChoice.onClick.AddListener(()=>{int n=service.MasterStage;SelectStage(1+(n-1)%3,n);});
+        for (int i = 0; i < stageChoices.Length; i++)
+        {
+            int id = i + 1;
+            stageChoices[i].onClick.AddListener(() =>
+            {
+                if (Mobile) Mobile.Preview(id);
+                else SelectStage(id);
+            });
+        }
+        masterChoice.onClick.AddListener(() =>
+        {
+            int n = service.MasterStage;
+            int id = 1 + (n - 1) % 3;
+            if (service.BossUnlockError(id, n) == null) SelectStage(id, n);
+        });
         confirm.onClick.AddListener(Confirm);
         cancel.onClick.AddListener(DismissConfirmation);
         foreach(var button in resultContinue)button.onClick.AddListener(CloseResult);
+        if (Mobile) return;
         for(int i=0;i<masteryBars.Length;i++){
             int boss=i+1;var frame=masteryBars[i].transform.parent;
             var button=frame.GetComponent<Button>()??frame.gameObject.AddComponent<Button>();
@@ -124,15 +153,30 @@ public sealed class BossPageUI : MonoBehaviour
         returnToIdleAt=0;resetPreview=false;selected=id;master=stage;actors.ResetPose();simulation=null;stagePicker.SetActive(false);arena.SelectStage(id);
     }
     string Name => selected==1?"Cyclope":selected==2?"Orc":"Demon";
-    public void ShowStages() { if(resultAwaitingConfirmation||returningFromResult||IsBattling||victoryResultAt>0)return; RefreshStages(); stagePicker.SetActive(true); }
+    public void ShowStages()
+    {
+        ShowMobileGear(selected);
+    }
+
+    internal void ShowMobileGear(int id)
+    {
+        if (commandPending || attempt != null || returningFromResult || resultAwaitingConfirmation ||
+            confirmation.activeSelf || victoryResultAt > 0 || !isActiveAndEnabled) return;
+        RefreshStages();
+        if (Mobile) Mobile.Open(id);
+        else stagePicker.SetActive(true);
+    }
+
     void RefreshStages()
     {
         int stageNumber=service.MasterStage;
         for(int i=0;i<3;i++){
-            int id=i+1;var p=service.BossMastery(id);
+            int id=i+1;
             string gate=service.BossUnlockError(id);
             bool locked=gate!=null;
             stageLocks[i].SetActive(locked);
+            if (Mobile) continue;
+            var p=service.BossMastery(id);
             stageChoices[i].interactable=!locked;
             // Five wins per equipment milestone; keep the completed third milestone full.
             int progress=p.wins<=0?0:p.wins>=15?5:1+(p.wins-1)%5;
@@ -164,10 +208,11 @@ public sealed class BossPageUI : MonoBehaviour
         stageButton.interactable=!resultAwaitingConfirmation&&!returningFromResult&&attempt==null&&victoryResultAt<=0;
         action.interactable=!resultAwaitingConfirmation&&!returningFromResult&&victoryResultAt<=0&&(attempt!=null||arena.IsReady||arena.LoadError!=null);
         if(skipUI)skipUI.RefreshState();
+        if (Mobile) Mobile.Refresh(master, resultAwaitingConfirmation || returningFromResult || victoryResultAt > 0, settlementPending);
     }
     public void Action()
     {
-        if(resultAwaitingConfirmation||returningFromResult||victoryResultAt>0)return;
+        if(commandPending||resultAwaitingConfirmation||returningFromResult||victoryResultAt>0)return;
         if(settlementPending){Settle(pendingOutcome);return;}
         if(attempt==null&&!arena.IsReady){if(arena.LoadError!=null)arena.SelectStage(selected);else message.text="Loading arena…";return;}
         if(confirmation.activeSelf)return;
@@ -186,9 +231,18 @@ public sealed class BossPageUI : MonoBehaviour
         confirmationStats[2].text=$"{b.def:0.#}";confirmationStats[3].text=$"{b.aspd:0.00}/s";
         confirmationCost.text=confirmStop?"Ticket already used":"1 Boss Ticket";
         confirmText.text=confirmStop?"The entry ticket stays spent.":"";
+        if (Mobile)
+        {
+            confirm.image.color = confirmStop ? MobileTheme.Danger : MobileTheme.Action;
+            confirm.image.GetComponent<Shadow>().effectColor = confirmStop
+                ? new Color32(211, 147, 161, 255) : new Color32(14, 149, 213, 255);
+            confirm.GetComponentInChildren<TMP_Text>(true).color = confirmStop ? MobileTheme.DangerInk : TaskUIBuilder.Ink;
+        }
         confirm.GetComponentInChildren<TMP_Text>().text=confirmStop?"Stop battle":"Challenge";
         cancel.GetComponentInChildren<TMP_Text>().text=confirmStop?"Keep fighting":"Cancel";
+        if (MobileMainNavigation.UseAdaptiveLayout) confirmation.transform.SetAsLastSibling();
         confirmation.SetActive(true);
+        if (!Mobile) MobilePopupLayout.Apply((RectTransform)confirm.transform.parent);
         confirmationKeyboard=confirmation.GetComponent<TaskDialogKeyboard>()??confirmation.AddComponent<TaskDialogKeyboard>();
         confirmationKeyboard.Open(new[]{cancel,confirm},DismissConfirmation);
     }
@@ -214,8 +268,11 @@ public sealed class BossPageUI : MonoBehaviour
     {
         ClearLeaveRequest();confirmationAttemptId=null;
         confirmation.SetActive(false);
-        if(isActiveAndEnabled&&UnityEngine.EventSystems.EventSystem.current)
-            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(action.gameObject);
+        if (isActiveAndEnabled && UnityEngine.EventSystems.EventSystem.current)
+        {
+            var target = Mobile && IsBattling ? Mobile.back : action;
+            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(target.gameObject);
+        }
     }
     bool commandPending;
     public async void Confirm()
@@ -273,7 +330,8 @@ public sealed class BossPageUI : MonoBehaviour
         if(!hit.blocked)actors.Hit(hit.catAttacks);
         SettingsAudio.Instance?.PlayAttack(hit.catAttacks);
         SetHealth(hit.catHp,attempt.cat.hp,hit.bossHp,attempt.boss.hp,true);
-        damageNumbers.Spawn(hit.damage,!hit.catAttacks,hit.catAttacks?actors.Boss:actors.Cat,arena.StageCamera,hit.critical);
+        damageNumbers.Spawn(hit.damage, !hit.catAttacks, hit.catAttacks ? actors.Boss : actors.Cat,
+            arena.StageCamera, hit.critical, Mobile ? Mobile.Unit : 0);
     }
     void SetHealth(int ch,int cm,int bh,int bm,bool animate=false)
     {
@@ -282,6 +340,7 @@ public sealed class BossPageUI : MonoBehaviour
         if(bossHealthFeedback)bossHealthFeedback.SetHealth((float)bh/bm,animate);
         else bossBar.SetValueWithoutNotify((float)bh/bm);
         bossValue.text=$"{bh}/{bm}";
+        if (Mobile) Mobile.catValue.text = $"{ch} / {cm}";
     }
     public async void Settle(BattleOutcome outcome)
     {
@@ -404,9 +463,15 @@ public sealed class BossPageUI : MonoBehaviour
     }
     void LateUpdate()
     {
+        if (Mobile)
+        {
+            Mobile.FitScreen();
+            bossHealthRestPosition = Mobile.HealthPosition;
+        }
         if(arena.TryGetCatHeadViewport(out var point)){
-            catHealth.gameObject.SetActive(point.z>0&&point.x>0&&point.x<1&&point.y>0&&point.y<1);
-            catHealth.anchorMin=catHealth.anchorMax=new Vector2(point.x,point.y);catHealth.anchoredPosition=new Vector2(0,14);
+            catHealth.gameObject.SetActive((!Mobile || IsBattling) && point.z>0&&point.x>0&&point.x<1&&point.y>0&&point.y<1);
+            catHealth.anchorMin = catHealth.anchorMax = new Vector2(point.x, point.y);
+            catHealth.anchoredPosition = Vector2.up * (Mobile ? 13 * Mobile.Unit : 14);
         }
         if(healthFeedback)healthFeedback.Tick(Time.unscaledDeltaTime);
         if(bossHealthFeedback){
@@ -422,6 +487,10 @@ public sealed class BossPageUI : MonoBehaviour
         CancelReturn();SyncMasterSelection();Refresh();
     }
     void OnApplicationQuit(){quitting=true;}
+    void OnDestroy()
+    {
+        if (confirmation && !confirmation.transform.IsChildOf(transform)) Destroy(confirmation);
+    }
     void OnDisable()
     {
         arena.StageChanged-=ArenaChanged;

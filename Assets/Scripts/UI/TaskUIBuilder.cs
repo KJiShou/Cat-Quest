@@ -59,6 +59,11 @@ public sealed class TaskUIBuilder
     }
     public RectTransform Row(Transform parent,string name,float height=40,float spacing=8)
     {
+        if (MobileMainNavigation.UseAdaptiveLayout)
+        {
+            height = Mathf.Max(height, MobileDesignTokens.ListRowHeight);
+            spacing = Mathf.Max(spacing, MobileDesignTokens.SpacingS + 4f);
+        }
         var r=Rect(parent,name); Height(r,height); var l=r.gameObject.AddComponent<HorizontalLayoutGroup>();
         l.spacing=spacing; l.childControlWidth=l.childControlHeight=true; l.childForceExpandWidth=false; l.childForceExpandHeight=false; l.childAlignment=TextAnchor.MiddleLeft; return r;
     }
@@ -73,16 +78,24 @@ public sealed class TaskUIBuilder
     }
     public TMP_Text Text(Transform parent,string text,float size=20,Color? color=null)
     {
+        if (MobileMainNavigation.UseAdaptiveLayout)
+            size = Mathf.Max(size, MobileDesignTokens.FontBody);
         var r=Rect(parent,"Text"); var t=r.gameObject.AddComponent<TextMeshProUGUI>(); t.font=Font; t.fontSize=size; t.text=text; t.color=color ?? Ink; t.raycastTarget=false; t.alignment=TextAlignmentOptions.MidlineLeft; t.textWrappingMode=TextWrappingModes.Normal; Height(r,size+8); return t;
     }
     public Button Button(Transform parent,string name,string caption,float width=0,Color? color=null)
     {
-        var r=Rect(parent,name); var le=Height(r,40); le.preferredWidth=le.minWidth=width; if(width==0) Flex(r);
+        float btnHeight = MobileMainNavigation.UseAdaptiveLayout ? MobileDesignTokens.ListRowHeight : 40f;
+        var r=Rect(parent,name); var le=Height(r,btnHeight); le.preferredWidth=le.minWidth=width; if(width==0) Flex(r);
         var image=Image(r,color ?? new Color32(215,240,255,255),Rounded); var button=r.gameObject.AddComponent<Button>(); button.targetGraphic=image;
         var text=Text(r,caption,18,Ink); text.alignment=TextAlignmentOptions.Center; Stretch(text.rectTransform,8,8); return button;
     }
     public static void LayoutTag(GameObject chip, string caption, float fontSize=18, float height=34)
     {
+        if (MobileMainNavigation.UseAdaptiveLayout)
+        {
+            fontSize = Mathf.Max(fontSize, MobileDesignTokens.FontBody);
+            height = Mathf.Max(height, 40f);
+        }
         var text=chip.GetComponentInChildren<TMP_Text>(true);
         text.text=caption; text.fontSize=fontSize; text.enableAutoSizing=false;
         text.textWrappingMode=TextWrappingModes.NoWrap; text.alignment=TextAlignmentOptions.Center;
@@ -92,6 +105,8 @@ public sealed class TaskUIBuilder
     }
     public TMP_InputField Input(Transform parent,string placeholder,float height=40)
     {
+        if (MobileMainNavigation.UseAdaptiveLayout)
+            height = Mathf.Max(height, MobileDesignTokens.ListRowHeight);
         var r=Rect(parent,"Input"); Height(r,height); Flex(r); var image=Image(r,new Color32(241,247,255,255),Rounded);
         var field=r.gameObject.AddComponent<TMP_InputField>(); field.targetGraphic=image;
         var area=Rect(r,"Text Area"); Stretch(area,12,12,4,4); area.gameObject.AddComponent<RectMask2D>();
@@ -100,8 +115,10 @@ public sealed class TaskUIBuilder
     }
     public Toggle Toggle(Transform parent,string label,bool selected=false)
     {
-        var r=Row(parent,label,32,8); Flex(r); var toggle=r.gameObject.AddComponent<Toggle>();
-        var box=Rect(r,"Box"); var le=Height(box,24); le.preferredWidth=le.minWidth=24;
+        float rowHeight = MobileMainNavigation.UseAdaptiveLayout ? MobileDesignTokens.MinTouchTarget : 32f;
+        float boxSize = MobileMainNavigation.UseAdaptiveLayout ? 28f : 24f;
+        var r=Row(parent,label,rowHeight,8); Flex(r); var toggle=r.gameObject.AddComponent<Toggle>();
+        var box=Rect(r,"Box"); var le=Height(box,boxSize); le.preferredWidth=le.minWidth=boxSize;
         var bg=Image(box,new Color32(194,211,238,255),Rounded); toggle.targetGraphic=bg;
         var mark=Rect(box,"Check"); Stretch(mark,4,4,4,4); var graphic=Image(mark,Blue,Rounded); toggle.graphic=graphic;
         var text=Text(r,label,16); Flex(text.transform); toggle.SetIsOnWithoutNotify(selected); return toggle;

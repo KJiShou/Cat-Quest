@@ -31,6 +31,7 @@ public sealed class LeaderboardPanelUI : MonoBehaviour
     int generation;
     string context;
     bool initialized;
+    float mobileUnits;
     void Awake()
     {
         if (initialized) return; initialized = true;
@@ -39,6 +40,20 @@ public sealed class LeaderboardPanelUI : MonoBehaviour
         refresh.onClick.AddListener(Reload); accountButton.onClick.AddListener(OpenAccount);
         template.gameObject.SetActive(false);
     }
+    void LateUpdate()
+    {
+        float units = MobileDesignTokens.Units(transform);
+        if (units <= 0 || Mathf.Approximately(units, mobileUnits)) return;
+        mobileUnits = units;
+        foreach (var button in categories)
+            MobileDesignTokens.MinimumHeight((RectTransform)button.transform, MobileDesignTokens.ListRowHeight * units);
+        foreach (var label in categoryLabels)
+            MobileDesignTokens.MinimumFont(label, MobileDesignTokens.FontCaption * units);
+        MobileDesignTokens.MinimumFont(categoryTitle, MobileDesignTokens.FontTitle * units);
+        MobileDesignTokens.MinimumFont(ownMessage, MobileDesignTokens.FontBody * units);
+        if (ownRow) MobileDesignTokens.MinimumHeight((RectTransform)ownRow.transform, 64 * units);
+    }
+
     void OnEnable()
     {
         Awake(); account.Changed += AccountChanged; context = account.RankingContext; Reload();
@@ -156,7 +171,7 @@ public sealed class LeaderboardPanelUI : MonoBehaviour
             BindRows(Snapshot, Math.Min(visibleRows + 6, Snapshot.leaders.Count));
         if(TutorialOwnsInput) return;
         if(playerDetails && playerDetails.gameObject.activeSelf) return;
-        if (!Input.GetKeyDown(KeyCode.Tab) || EventSystem.current == null) return;
+        if (!UiInput.TabPressed || EventSystem.current == null) return;
         var selected = EventSystem.current.currentSelectedGameObject;
         if (selected && selected.GetComponentInParent<SettingsPanelUI>()) return;
         var controls = new List<Button>(categories); controls.Add(refresh); controls.Add(accountButton);
@@ -164,7 +179,7 @@ public sealed class LeaderboardPanelUI : MonoBehaviour
         if (ownRow.gameObject.activeInHierarchy && ownRow.inspect) controls.Add(ownRow.inspect);
         controls.RemoveAll(button => !button.IsInteractable());
         int index = controls.FindIndex(button => button.gameObject == selected);
-        int direction = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? -1 : 1;
+        int direction = UiInput.ShiftHeld ? -1 : 1;
         if (index < 0) index = direction < 0 ? 0 : -1;
         controls[(index + direction + controls.Count) % controls.Count].Select();
     }

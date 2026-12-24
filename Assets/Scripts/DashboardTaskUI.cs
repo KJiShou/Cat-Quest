@@ -168,7 +168,7 @@ public class DashboardTasksUI : MonoBehaviour
             bool saveSelected = quickAddSaveButton && selected == quickAddSaveButton.gameObject;
             if (saveSelected)
             {
-                if (Input.GetKeyDown(KeyCode.Escape)) CancelAddTask();
+                if (UiInput.BackPressed) CancelAddTask();
             }
             else
             {

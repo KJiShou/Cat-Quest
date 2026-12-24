@@ -12,6 +12,7 @@ public sealed class FocusPanelUI : MonoBehaviour
     public Button start, endEarly, cancel, endRest, retry, dashboard;
     public FocusCancelConfirmation cancelConfirmation;
     string confirmingSession;
+    private string homeAfterSession;
     public MainMenuNavigation navigation;
     public bool quickStart;
     public Slider focusDuration, restDuration;
@@ -42,6 +43,7 @@ public sealed class FocusPanelUI : MonoBehaviour
     private int displayedSecond = -1;
     private string noticeSession, lastNotice;
     private double noticeUntil;
+    private FocusPortraitLayout portraitLayout;
     private void OnEnable()
     {
         focus = FocusRunner.EnsureInstance().Controller;
@@ -75,8 +77,15 @@ public sealed class FocusPanelUI : MonoBehaviour
         if (dashboard) dashboard.onClick.AddListener(ReturnToDashboard);
         Refresh();
     }
+    internal void CloseMobilePresentation()
+    {
+        portraitLayout?.CloseTraining();
+        portraitLayout?.CloseSetup();
+    }
     private void OnDisable()
     {
+        homeAfterSession = null;
+        CloseMobilePresentation();
         if(cancelConfirmation)cancelConfirmation.Dismiss();
         if (pomodoroMode) pomodoroMode.onValueChanged.RemoveListener(ChoosePomodoro);
         if (stopwatchMode) stopwatchMode.onValueChanged.RemoveListener(ChooseStopwatch);
@@ -107,23 +116,64 @@ public sealed class FocusPanelUI : MonoBehaviour
         if (focus != null && displayedSecond != FocusController.DisplaySecond(focus.DisplaySeconds, focus.CountsUp)) { RefreshTime(); RefreshSummary(); }
         if (questPopup && questPopup.gameObject.activeSelf)
         {
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) CloseQuests();
-            if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame && !TouchScreenKeyboard.visible)
+                CloseQuests();
+            var touch = Touchscreen.current;
+            bool tapped = touch != null && touch.primaryTouch.press.wasPressedThisFrame;
+            if (portraitLayout?.IsSetupOpen != true &&
+                (tapped || (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)))
             {
                 var canvas = questPopup.GetComponentInParent<Canvas>();
                 var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
-                var point = Mouse.current.position.ReadValue();
+                var point = tapped ? touch.primaryTouch.position.ReadValue() : Mouse.current.position.ReadValue();
                 if (!RectTransformUtility.RectangleContainsScreenPoint(questPopup, point, camera)
                     && !RectTransformUtility.RectangleContainsScreenPoint((RectTransform)questSearch.transform.parent, point, camera)) CloseQuests();
             }
         }
+        else if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame
+            && !TouchScreenKeyboard.visible)
+            portraitLayout?.DismissSetup();
     }
-    private void OpenQuests(string _) { if (Ready && questPopup) { questPopup.gameObject.SetActive(true); RefreshQuests(); } }
+
+    private void OnDestroy() => portraitLayout?.Dispose();
+
+    private void LateUpdate()
+    {
+        // Return only once the tracked session has a committed result, including after a retry.
+        if (homeAfterSession != null && !focus.OperationPending &&
+            focus.LastResult?.id == homeAfterSession &&
+            (focus.Phase is FocusPhase.Resting or FocusPhase.Finished) &&
+            navigation.CurrentPage == MainMenuPage.Focus && navigation.ShowPage(MainMenuPage.Dashboard))
+            return;
+        if (quickStart || !MobileMainNavigation.UseAdaptiveLayout) return;
+        if (portraitLayout == null)
+        {
+            var preview = GetComponentInChildren<FocusScenePreview>(true);
+            if (!preview) return;
+            portraitLayout = new FocusPortraitLayout(this, preview);
+        }
+        portraitLayout.Update();
+    }
+    private void OpenQuests(string _)
+    {
+        if (!Ready || !questPopup) return;
+        questPopup.gameObject.SetActive(true);
+        RefreshQuests();
+        if (portraitLayout?.IsSetupOpen == true) portraitLayout.SetTagListOpen(true);
+        else MobilePopupLayout.Apply(questPopup, bottomSheet: true);
+    }
     private void SearchQuests(string _) { OpenQuests(null); }
-    private void ToggleQuests() { if (!Ready || !questPopup) return; if (questPopup.gameObject.activeSelf) CloseQuests(); else { OpenQuests(null); questSearch.ActivateInputField(); } }
-    private void CloseQuests()
+    internal void ToggleQuests()
+    {
+        if (!Ready || !questPopup) return;
+        if (questPopup.gameObject.activeSelf) { CloseQuests(); return; }
+        OpenQuests(null);
+        if (!MobileMainNavigation.UseAdaptiveLayout) questSearch.ActivateInputField();
+    }
+    internal void CloseQuests()
     {
         if (questPopup) questPopup.gameObject.SetActive(false);
+        portraitLayout?.SetTagListOpen(false);
         if (questSearch) questSearch.SetTextWithoutNotify("");
     }
     private async void StartFocus()
@@ -134,7 +184,14 @@ public sealed class FocusPanelUI : MonoBehaviour
             if (!navigation.ShowPage(MainMenuPage.Focus)) return;
             if (focus.Phase == FocusPhase.Focusing || focus.Phase == FocusPhase.Resting || focus.Phase == FocusPhase.Saving) return;
         }
-        await focus.StartAsync();
+        var mobile = MobileMainNavigation.UseAdaptiveLayout ? navigation.GetComponent<MobileMainNavigation>() : null;
+        bool fromPhone = mobile && mobile.IsCompact;
+        bool returnHome = fromPhone && mobile.IsPortraitPhone;
+        var target = quickStart ? navigation.pages[(int)MainMenuPage.Focus].GetComponent<FocusPanelUI>() : this;
+        if (quickStart && fromPhone) mobile.PrepareQuickDeparture();
+        if (!await focus.StartAsync() || !target || !target.isActiveAndEnabled) return;
+        if (fromPhone && mobile) mobile.TrackMobileSession(focus.SessionId);
+        if (returnHome) target.homeAfterSession = focus.SessionId;
     }
     private void EndEarly() => ConfirmSessionAction(false);
     private void Cancel() => ConfirmSessionAction(false);
@@ -145,7 +202,7 @@ public sealed class FocusPanelUI : MonoBehaviour
         cancelConfirmation.Show(cancelSession, async () => {
             if (focus.Phase != FocusPhase.Focusing || focus.SessionId != session) return;
             if (cancelSession) await focus.CancelAsync();
-            else await focus.EndEarlyAsync();
+            else await focus.EndEarlyAsync(skipRestAfterSave: homeAfterSession == session);
         }, cancelSession ? null : (Func<FocusCancelConfirmation.RewardPreview>)EndFocusEstimate);
     }
     private FocusCancelConfirmation.RewardPreview EndFocusEstimate()
@@ -216,11 +273,22 @@ public sealed class FocusPanelUI : MonoBehaviour
             focus.Options.tagIds.RemoveAll(id => !catalog.Any(t => t.id == id));
             focus.Options.tagNames = catalog.Where(t => focus.Options.tagIds.Contains(t.id)).Select(t => t.name).ToList();
         }
-        string query = questSearch ? questSearch.text.Trim() : "";
+        string query = portraitLayout?.IsSetupOpen != true && questSearch ? questSearch.text.Trim() : "";
         int matches = 0;
         foreach (var tag in catalog.Where(t => query.Length == 0 || t.name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0))
         { AddTag(ui, tag); matches++; }
-        if (matches == 0) { var empty = ui.Text(questList, query.Length == 0 ? "Create tags in Tasks" : "No matching tags", 16); TaskUIBuilder.Height(empty.rectTransform, 40); }
+        if (matches == 0)
+        {
+            var empty = ui.Text(questList, query.Length == 0 ? "Create tags in Tasks" : "No matching tags", 16);
+            bool setup = portraitLayout?.IsSetupOpen == true;
+            if (setup)
+            {
+                empty.alignment = TextAlignmentOptions.Center;
+                empty.fontSize = 21;
+                empty.color = TaskUIBuilder.ScheduleInk;
+            }
+            TaskUIBuilder.Height(empty.rectTransform, setup ? 58 : 40);
+        }
         var scroll = questList.GetComponentInParent<ScrollRect>(); if (scroll) scroll.verticalNormalizedPosition = 1;
         RefreshSummary();
     }
@@ -229,6 +297,12 @@ public sealed class FocusPanelUI : MonoBehaviour
         var button = ui.Button(questList, tag?.id ?? "NoTags", tag?.name ?? "No tags");
         TaskUIBuilder.Height((RectTransform)button.transform, 48);
         var label = button.GetComponentInChildren<TMP_Text>(); label.fontSize = 17; label.enableAutoSizing = true; label.fontSizeMin = 13; label.fontSizeMax = 17;
+        if (portraitLayout?.IsSetupOpen == true)
+        {
+            TaskUIBuilder.Height((RectTransform)button.transform, 64);
+            MobileTheme.Pill(button.image, 64, MobileTheme.Mist);
+            MobilePopupLayout.FitText(label, 23, 18);
+        }
         button.onClick.AddListener(() => {
             if (!Ready) return;
             var options = focus.Options.Copy();
@@ -245,7 +319,13 @@ public sealed class FocusPanelUI : MonoBehaviour
     private void SetDurationButton(Button button, bool enabled)
     {
         button.interactable = enabled;
-        if (durationDisabledSprite && button.targetGraphic is Image background)
+        if (MobileMainNavigation.UseAdaptiveLayout && button.image)
+        {
+            button.image.overrideSprite = null;
+            MobileTheme.Circle(button.image, enabled ? MobileTheme.Action : MobileTheme.Sky, true);
+            MobileDesignTokens.MinimumHitArea(button.image, 64, 10);
+        }
+        else if (durationDisabledSprite && button.targetGraphic is Image background)
         {
             background.overrideSprite = enabled ? null : durationDisabledSprite;
             // Keep a solid, visible button against the pale slider track.
@@ -270,7 +350,9 @@ public sealed class FocusPanelUI : MonoBehaviour
             var placeholder = (TMP_Text)questSearch.placeholder;
             placeholder.textWrappingMode = TextWrappingModes.NoWrap;
             placeholder.overflowMode = TextOverflowModes.Ellipsis;
-            ((TMP_Text)questSearch.placeholder).text = focus.Options.tagNames.Count == 0 ? "Search or choose a tag" : string.Join(", ", focus.Options.tagNames);
+            ((TMP_Text)questSearch.placeholder).text = focus.Options.tagNames.Count == 0
+                ? (portraitLayout?.IsSetupOpen == true ? "Choose a tag" : "Search or choose a tag")
+                : string.Join(", ", focus.Options.tagNames);
         }
         if (questDropdown) questDropdown.interactable = Ready;
         if (!Ready) CloseQuests();
@@ -285,7 +367,9 @@ public sealed class FocusPanelUI : MonoBehaviour
         SetDurationButton(restDecrease, Ready && focus.Options.restMinutes > 1);
         SetDurationButton(restIncrease, Ready && focus.Options.restMinutes < 60);
         focusDurationLabel.text = focus.Options.focusMinutes + " min";
-        restDurationLabel.text = focus.Options.restMinutes + " min";
+        restDurationLabel.text = portraitLayout?.IsSetupOpen == true
+            ? FocusController.FormatTime(focus.RestSeconds, false)
+            : focus.Options.restMinutes + " min";
         var catalog = GameDataManager.EnsureInstance().Service.TagCatalog;
         if (questList) foreach (var button in questList.GetComponentsInChildren<Button>())
         {

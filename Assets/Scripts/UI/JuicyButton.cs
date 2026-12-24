@@ -15,6 +15,8 @@ public sealed class JuicyButton : MonoBehaviour, IPointerEnterHandler, IPointerE
     float submitUntil;
     bool taskRow, stationaryBackdrop;
     JuicyButtonMesh[] meshes;
+    Vector3 visualScale;
+    Vector2 visualPosition;
     public Vector2 DrawScale => scale;
     public float DrawOffset {get;private set;}
     public float DrawShine {get;private set;}
@@ -25,7 +27,11 @@ public sealed class JuicyButton : MonoBehaviour, IPointerEnterHandler, IPointerE
         stationaryBackdrop=name=="ScreenDim" || name=="Backdrop" || name=="HelpBackdrop";
         if(stationaryBackdrop)return;
         taskRow=GetComponent<DashboardTaskRow>();
-        if(!visual){
+        if(visual){
+            visualScale=visual.localScale;
+            visualPosition=visual.anchoredPosition;
+        }
+        else{
             var effects=new System.Collections.Generic.List<JuicyButtonMesh>();
             foreach(var graphic in GetComponentsInChildren<Graphic>(true)){
                 // TMP's text callback already transforms every fallback-font submesh.
@@ -65,7 +71,7 @@ public sealed class JuicyButton : MonoBehaviour, IPointerEnterHandler, IPointerE
             DrawOffset=Mathf.Lerp(DrawOffset,down?-3:over?3:0,1-Mathf.Exp(-22*Time.unscaledDeltaTime));
             DrawShine=Mathf.Lerp(DrawShine,down?0:over?.15f:0,1-Mathf.Exp(-18*Time.unscaledDeltaTime));
         }
-        if(visual){visual.localScale=new Vector3(scale.x,scale.y,1);visual.anchoredPosition=new Vector2(0,DrawOffset);}
+        if(visual){visual.localScale=Vector3.Scale(visualScale,new Vector3(scale.x,scale.y,1));visual.anchoredPosition=visualPosition+Vector2.up*DrawOffset;}
         else if(oldScale!=scale || oldOffset!=DrawOffset || oldShine!=DrawShine)RefreshMeshes();
         if(shine){var c=shine.color;c.a=DrawShine;shine.color=c;}
         if(!active){pressed=hovered=selected=false;submitUntil=0;}
@@ -87,7 +93,7 @@ public sealed class JuicyButton : MonoBehaviour, IPointerEnterHandler, IPointerE
     void OnDisable(){ResetVisual();}
     void ResetVisual(){hovered=pressed=selected=false;submitUntil=0;scale=Vector2.one;velocity=Vector2.zero;
         DrawOffset=DrawShine=0;RefreshMeshes();
-        if(visual){visual.localScale=Vector3.one;visual.anchoredPosition=Vector2.zero;}
+        if(visual){visual.localScale=visualScale;visual.anchoredPosition=visualPosition;}
         if(shine){var c=shine.color;c.a=0;shine.color=c;}}
     void RefreshMeshes(){if(meshes!=null)foreach(var mesh in meshes)if(mesh)mesh.Refresh();}
 }

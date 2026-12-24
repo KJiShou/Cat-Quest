@@ -63,7 +63,7 @@ public sealed class FocusController : IFocusPresentation
     public bool OperationPending => operationPending;
     private string sessionId;
     private double restElapsed;
-    private bool early, cancel, invalid;
+    private bool early, cancel, invalid, skipRest;
     public FocusController(TaskService service) { this.service = service; }
     public FocusController(SqlitePlayerService service) { sqlite = service; }
     public bool Start() => Start(Options);
@@ -105,9 +105,10 @@ public sealed class FocusController : IFocusPresentation
     }
     public bool EndEarly() => Phase == FocusPhase.Focusing && Settle(!CountsUp, false, false);
     public bool Cancel(bool invalidate = false) => Phase == FocusPhase.Focusing && Settle(false, true, invalidate);
-    private bool Settle(bool endedEarly, bool cancelled, bool invalidated)
+    private bool Settle(bool endedEarly, bool cancelled, bool invalidated, bool skipRestAfterSave = false)
     {
         early = endedEarly; cancel = cancelled; invalid = invalidated;
+        skipRest = skipRestAfterSave;
         Phase = FocusPhase.Saving;
         return RetrySettlement();
     }
@@ -134,7 +135,7 @@ public sealed class FocusController : IFocusPresentation
         }
         else
         {
-            Phase = Options.mode == FocusTimerMode.Pomodoro ? FocusPhase.Resting : FocusPhase.Finished; restElapsed = 0;
+            Phase = Options.mode == FocusTimerMode.Pomodoro && !skipRest ? FocusPhase.Resting : FocusPhase.Finished; restElapsed = 0;
             Message = $"Focus saved: +{LastResult.experience} EXP, +{LastResult.fishCoins} Fish Coins, +{LastResult.tickets} Ticket."
                 + (Phase == FocusPhase.Resting ? " Time to rest." : "");
         }
@@ -172,14 +173,20 @@ public sealed class FocusController : IFocusPresentation
             ErrorMessage = ""; Message = "Stay focused. Your cat is training with you."; Changed?.Invoke(); return true;
         } finally { operationPending = false; Changed?.Invoke(); }
     }
-    public Task<bool> EndEarlyAsync() => sqlite == null ? Task.FromResult(EndEarly())
-        : Phase == FocusPhase.Focusing ? SettleAsync(!CountsUp, false, false) : Task.FromResult(false);
+    public Task<bool> EndEarlyAsync() => EndEarlyAsync(skipRestAfterSave: false);
+    public Task<bool> EndEarlyAsync(bool skipRestAfterSave)
+    {
+        if (Phase != FocusPhase.Focusing) return Task.FromResult(false);
+        return sqlite == null ? Task.FromResult(Settle(!CountsUp, false, false, skipRestAfterSave))
+            : SettleAsync(!CountsUp, false, false, skipRestAfterSave);
+    }
     public Task<bool> CancelAsync(bool invalidate = false) => sqlite == null ? Task.FromResult(Cancel(invalidate))
         : Phase == FocusPhase.Focusing ? SettleAsync(false, true, invalidate) : Task.FromResult(false);
-    private Task<bool> SettleAsync(bool endedEarly, bool cancelled, bool invalidated)
+    private Task<bool> SettleAsync(bool endedEarly, bool cancelled, bool invalidated, bool skipRestAfterSave = false)
     {
         if (operationPending) return Task.FromResult(false);
         early = endedEarly; cancel = cancelled; invalid = invalidated;
+        skipRest = skipRestAfterSave;
         Phase = FocusPhase.Saving; Changed?.Invoke();
         return RetrySettlementAsync();
     }

@@ -11,7 +11,7 @@ public sealed class BattleDamageNumbers : MonoBehaviour
         public TMP_Text text;
         public Image criticalIcon;
         public Vector2 origin,velocity;
-        public float age;
+        public float age, size;
         public bool active;
     }
     readonly Number[] pool=new Number[32];
@@ -31,7 +31,7 @@ public sealed class BattleDamageNumbers : MonoBehaviour
             text.gameObject.SetActive(false);pool[i]=new Number{text=text,criticalIcon=icon};
         }
     }
-    public void Spawn(int damage,bool onCat,Transform target,Camera camera,bool critical=false)
+    public void Spawn(int damage,bool onCat,Transform target,Camera camera,bool critical=false,float mobileUnit=0)
     {
         if(pool[0]==null||!target||!camera)return;
         var point=camera.WorldToViewportPoint(target.position+Vector3.up*3);
@@ -49,10 +49,23 @@ public sealed class BattleDamageNumbers : MonoBehaviour
             n.origin.x=side*(100+(sequence%2)*40);
             n.velocity.x=side*(25+(float)random.NextDouble()*20);
         }
+        n.size = 1;
+        if (mobileUnit > 0)
+        {
+            var viewport = (RectTransform)n.text.transform.parent;
+            bool portrait = viewport.rect.height > viewport.rect.width;
+            n.size = (portrait ? .77f : .6f) * mobileUnit;
+            // Keep the number off the fighter’s face and inside the screen even for a critical hit.
+            float margin = 62 * mobileUnit / viewport.rect.width;
+            point.x = Mathf.Clamp(point.x + (onCat ? -.04f : .02f), margin, 1 - margin);
+            point.y = Mathf.Clamp(point.y + (onCat ? .05f : .095f), .36f, portrait ? .62f : .69f);
+            n.origin = new Vector2(lane * 11, (sequence % 2) * 10) * mobileUnit;
+            n.velocity.x *= .35f;
+        }
         n.age=0;n.active=true;n.text.text=damage==0?"BLOCK":(critical?"":"−")+damage;
         n.text.color=damage==0?new Color32(137,255,220,255):critical?new Color32(198,138,255,255):onCat?new Color32(255,111,126,255):new Color32(255,241,182,255);n.text.alpha=1;
         var rect=n.text.rectTransform;rect.anchorMin=rect.anchorMax=new Vector2(point.x,point.y);
-        rect.anchoredPosition=n.origin;rect.localScale=Vector3.one*(UiMotion.Reduced?1:.55f);n.text.gameObject.SetActive(true);
+        rect.anchoredPosition=n.origin;rect.localScale=Vector3.one*n.size*(UiMotion.Reduced?1:.55f);n.text.gameObject.SetActive(true);
         n.criticalIcon.gameObject.SetActive(critical);
         if(critical){n.text.ForceMeshUpdate();var bounds=n.text.textBounds;n.criticalIcon.rectTransform.localPosition=new Vector3(bounds.min.x-26,bounds.center.y,0);var c=n.criticalIcon.color;c.a=1;n.criticalIcon.color=c;}
     }
@@ -65,7 +78,7 @@ public sealed class BattleDamageNumbers : MonoBehaviour
             float t=n.age;
             n.text.rectTransform.anchoredPosition=UiMotion.Reduced?n.origin:n.origin+n.velocity*t+Vector2.down*(.5f*Gravity*t*t);
             float scale=t<.09f?Mathf.Lerp(.55f,1.4f,t/.09f):t<.23f?Mathf.Lerp(1.4f,1,(t-.09f)/.14f):1;
-            n.text.rectTransform.localScale=Vector3.one*(UiMotion.Reduced?1:scale);
+            n.text.rectTransform.localScale=Vector3.one*n.size*(UiMotion.Reduced?1:scale);
             n.text.alpha=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,Lifetime,t));
             if(n.criticalIcon.gameObject.activeSelf){var color=n.criticalIcon.color;color.a=n.text.alpha;n.criticalIcon.color=color;}
         }

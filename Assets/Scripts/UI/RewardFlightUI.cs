@@ -36,6 +36,20 @@ public sealed class RewardFlightUI : MonoBehaviour
     Vector2 pointerOrigin;
     float pointerTime = -10;
     bool initialized;
+    private MobileCatEffects mobilePortrait;
+
+    internal void WatchMobileClaim()
+    {
+        if (!initialized || !catStatus || !catStatus.isActiveAndEnabled || !catStatus.playerName) return;
+        var frame = catStatus.playerName.transform.parent.Find("PictureFrame");
+        if (!frame) return;
+        var face = frame.Find("PictureFrame_(Mask)/Image") as RectTransform;
+        if (!face) return;
+        if (!mobilePortrait) mobilePortrait = MobileCatEffects.Create(frame);
+        if (!mobilePortrait) return;
+        mobilePortrait.WatchReward(face);
+        if (pending[2] == 0) mobilePortrait.RewardArrived();
+    }
     RectTransform rewardOrigin, fishRewardOrigin;
     Vector2? frozenOrigin,frozenFishOrigin;
     float rewardDelay;
@@ -103,6 +117,7 @@ public sealed class RewardFlightUI : MonoBehaviour
     void OnApplicationFocus(bool focused) { if (!focused && initialized && flights[0] != null) { Sync(); PaintValues(); } }
     void Sync()
     {
+        if (mobilePortrait) mobilePortrait.Clear();
         observed[0] = displayed[0] = service.FishCoins;
         observed[1] = displayed[1] = service.Tickets;
         observed[2] = displayed[2] = service.Experience;
@@ -172,6 +187,7 @@ public sealed class RewardFlightUI : MonoBehaviour
         gains[kind].text = "+" + stacked[kind];
         pulse[kind] = StackDuration;
         if (kind < 2) targetFeedback[kind].PlayRewardPulse();
+        else if (mobilePortrait) mobilePortrait.RewardArrived();
     }
     void Update()
     {

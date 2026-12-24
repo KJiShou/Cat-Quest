@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
 public class StoryController : MonoBehaviour
 {
     [Header("Story Sequence")]
@@ -73,23 +75,69 @@ public class StoryController : MonoBehaviour
         dialoguePanel.SetActive(false);
     }
 
+    private Rect dialogueSafeArea;
+    private void LateUpdate()
+    {
+        if (!MobileMainNavigation.UseAdaptiveLayout || !dialoguePanel.activeInHierarchy) return;
+        var safe = Screen.safeArea;
+        if (safe == dialogueSafeArea) return;
+        dialogueSafeArea = safe;
+        var frame = (RectTransform)dialoguePanel.transform;
+        float u = MobileDesignTokens.Units(frame);
+        float width = Mathf.Min(560, safe.width / MobileMainNavigation.DisplayDensity - 32);
+        float height = width < 410 ? 116 : 90;
+        frame.anchorMin = frame.anchorMax = new Vector2(safe.center.x / Screen.width, safe.yMin / Screen.height);
+        frame.anchoredPosition = new Vector2(0, 24 * u);
+        frame.sizeDelta = new Vector2(width, height) * u;
+        MobileTheme.Surface(frame.GetComponent<Image>(), 26 * u, Color.white);
+        dialogueText.color = TaskUIBuilder.Ink;
+        var nameplate = frame.Find("Label");
+        MobileTheme.Pill(nameplate.GetComponent<Image>(), 34 * u, MobileTheme.Apricot);
+        speakerNameText.color = TaskUIBuilder.Ink;
+        float plateWidth = Mathf.Min(width - 24, 190);
+        MobilePopupLayout.Place(nameplate, 12 * u, -15 * u, plateWidth * u, 34 * u);
+        MobilePopupLayout.Place(speakerNameText.transform, 20 * u, -15 * u, (plateWidth - 20) * u, 34 * u);
+        speakerNameText.enableAutoSizing = true;
+        speakerNameText.fontSizeMin = 12 * u;
+        speakerNameText.fontSizeMax = 18 * u;
+        speakerNameText.overflowMode = TMPro.TextOverflowModes.Ellipsis;
+        MobilePopupLayout.Place(dialogueText.transform, 19 * u, 20 * u, (width - 38) * u, (height - 32) * u);
+        dialogueText.enableAutoSizing = true;
+        dialogueText.fontSizeMin = 13 * u;
+        dialogueText.fontSizeMax = 17 * u;
+        dialogueText.alignment = TMPro.TextAlignmentOptions.MidlineLeft;
+        MobilePopupLayout.Place(continueIcon.transform, (width / 2 - 14) * u, (height - 9) * u, 28 * u, 18 * u);
+    }
+
+    private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
+
     private void Update()
     {
-        if (!storyStarted || storyEnded)
+        if (!storyStarted || storyEnded || Time.timeScale == 0f)
             return;
 
-        if (EventSystem.current != null &&
-            EventSystem.current.IsPointerOverGameObject())
+        var events = EventSystem.current;
+        bool primary = UiInput.TryGetPrimaryPress(out var point);
+        var mouse = Mouse.current;
+        if (primary || mouse?.rightButton.wasPressedThisFrame == true)
+        {
+            // A touch can begin before the UI module updates its pointer-over state.
+            if (!primary) point = mouse.position.ReadValue();
+            if (events)
+            {
+                events.RaycastAll(new PointerEventData(events) { position = point }, uiHits);
+                bool overUI = uiHits.Count != 0;
+                uiHits.Clear();
+                if (overUI) return;
+            }
+        }
+        else if (Keyboard.current?.spaceKey.wasPressedThisFrame != true ||
+                 (events && events.IsPointerOverGameObject()))
         {
             return;
         }
 
-        if (Input.GetMouseButtonDown(0) ||
-            Input.GetMouseButtonDown(1) ||
-            Input.GetKeyDown(KeyCode.Space))
-        {
-            HandleAdvanceInput();
-        }
+        HandleAdvanceInput();
     }
 
 

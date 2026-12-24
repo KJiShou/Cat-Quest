@@ -12,6 +12,7 @@ public sealed class TaskDialogKeyboard : MonoBehaviour
     GameObject previousSelection;
     Action dismiss;
     bool deferFocus;
+    public static int LastDismissFrame { get; private set; } = -1;
     public void Open(Button[] buttons, Action close, bool focusFirst = true)
     {
         if (controls == null)
@@ -32,7 +33,13 @@ public sealed class TaskDialogKeyboard : MonoBehaviour
     {
         if (controls == null || controls.Length == 0 || !EventSystem.current) return;
         var keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) { dismiss?.Invoke(); return; }
+        if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && !TouchScreenKeyboard.visible
+            && LastDismissFrame != Time.frameCount)
+        {
+            LastDismissFrame = Time.frameCount;
+            dismiss?.Invoke();
+            return;
+        }
         var selected = EventSystem.current.currentSelectedGameObject;
         int index = -1;
         for (int i = 0; i < controls.Length; i++)

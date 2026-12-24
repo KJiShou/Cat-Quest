@@ -59,6 +59,13 @@ public sealed class AiChatRow : MonoBehaviour
     {
         priorWidth = ((RectTransform)transform).rect.width;
         // Keep wrapping and bubble height aligned with the authored text insets.
+        float units = MobileDesignTokens.Units(transform);
+        if (units > 0)
+        {
+            MobileDesignTokens.MinimumFont(text, MobileDesignTokens.FontBody * units);
+            float pad = MobileDesignTokens.CardPadding * units;
+            TaskUIBuilder.Stretch(text.rectTransform, pad, pad, pad, pad);
+        }
         float horizontalPadding = -text.rectTransform.sizeDelta.x;
         float verticalPadding = -text.rectTransform.sizeDelta.y;
         float width = Mathf.Min(Mathf.Max(180, text.GetPreferredValues(text.text).x + horizontalPadding), Mathf.Max(120, Mathf.Min(priorWidth * .84f, priorWidth - 76)));

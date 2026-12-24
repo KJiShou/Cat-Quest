@@ -49,13 +49,28 @@ public sealed class TutorialController : MonoBehaviour
     bool snoozed, focused = true, changing, ownsStagePicker;
     float pollAt, noticeUntil;
     RectTransform target;
+    bool revealTarget, compactTaskTip;
     TaskContextMenu taskMenuPreview;
     readonly Vector3[] corners = new Vector3[4];
     // Keep persisted step identities; only their teaching order changes.
-    static readonly int[] TaskPageOrder = { 5, 6, 7, 28, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 0, 1, 2, 3, 4, 27, 8 };
-    static readonly int[] FocusOrder = { 0, 1, 2, 3, 4, 5, 7, 8, 6 };
-    int TaskPagePosition => Array.IndexOf(TaskPageOrder, Mathf.Clamp(progress.taskPageStep, 0, 28));
-    int FocusPosition => Array.IndexOf(FocusOrder, Mathf.Clamp(progress.focusStep, 0, 8));
+    static readonly int[] DesktopTaskOrder = { 5, 6, 7, 28, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 0, 1, 2, 3, 4, 27, 8 };
+    static readonly int[] PhoneTaskOrder = { 5, 6, 7, 0, 4, 27, 8 };
+    MobileMainNavigation mobile;
+    bool Phone => mobile && mobile.IsCompact;
+    int[] TaskPageOrder => Phone ? PhoneTaskOrder : DesktopTaskOrder;
+    static readonly int[] DesktopFocusOrder = { 0, 1, 2, 3, 4, 5, 7, 8, 6 };
+    static readonly int[] PhoneFocusOrder = { 0, 1, 2, 3, 4, 5, 6 };
+    int[] FocusOrder => Phone ? PhoneFocusOrder : DesktopFocusOrder;
+    int TaskPagePosition
+    {
+        get
+        {
+            int index = Array.IndexOf(TaskPageOrder, Mathf.Clamp(progress.taskPageStep, 0, 28));
+            // An in-progress desktop menu walkthrough resumes at the list overview.
+            return index < 0 ? Array.IndexOf(TaskPageOrder, 0) : index;
+        }
+    }
+    int FocusPosition => Mathf.Max(0, Array.IndexOf(FocusOrder, Mathf.Clamp(progress.focusStep, 0, 8)));
     public bool IsTyping => typing != null;
     public string CurrentTopic => shown;
     public RectTransform CurrentTarget => target;
@@ -65,11 +80,15 @@ public sealed class TutorialController : MonoBehaviour
         service = GameDataManager.EnsureInstance().Service;
         focus = FocusRunner.EnsureInstance().Controller;
         var ready=await GameDataManager.Instance.Ready;
-        if (!this || !ready.Succeeded || !(await service.InitializeTutorialAsync()).Succeeded) { if(this)enabled = false; return; }
+        if (!this || !ready.Succeeded) { if (this) enabled = false; return; }
+        var initialized = await service.InitializeTutorialAsync();
+        if (!this) return;
+        if (!initialized.Succeeded) { enabled = false; return; }
         progress = service.Tutorial; snapshot = service.TaskSnapshot; taskSnapshotDirty = false;
         service.RecordsChanged += RecordsChanged;
         if(!ReadAlready("reward"))RefreshLatestCompletion();
         var canvas = navigation.GetComponentInParent<Canvas>();
+        mobile = navigation.GetComponent<MobileMainNavigation>();
         leaderboard = canvas.GetComponentInChildren<LeaderboardPanelUI>(true);
         focusStatistics = canvas.GetComponentInChildren<FocusStatisticsUI>(true);
         petWidget = canvas.GetComponentInChildren<PetWidgetToggle>(true);
@@ -115,7 +134,9 @@ public sealed class TutorialController : MonoBehaviour
     void OnDisable() { Hide(); }
     void OnApplicationFocus(bool value) { focused = value; if(!value) Hide(); }
     void PageChanged(MainMenuPage page) {
+        bool openingTaskGuide = Phone && shown == "task-open" && page == MainMenuPage.Tasks;
         Hide(); pollAt = 0;
+        if (openingTaskGuide) StartCoroutine(tasks.OpenTodayWhenReady(null, false));
         // A temporary snooze of the Focus/help explanation must not suppress a newly visited guide.
         // Explicit Skip remains persisted in progress.dismissed.
         if(focus != null && focus.Phase == FocusPhase.Focusing
@@ -172,8 +193,8 @@ public sealed class TutorialController : MonoBehaviour
         if(shown != null && !shown.StartsWith("task-") && !shown.StartsWith("focus-step-") && !shown.StartsWith("boss-step-") && !shown.StartsWith("leaderboard-step-")) return;
         if(progress.taskStep < 4)
         {
-            if(progress.taskStep == 0) { Show("task-0", "Welcome, {playerName}. Let us grow stronger, one real task at a time. I will help you write your first task.", null, "Let's begin", true); return; }
-            if(navigation.CurrentPage != MainMenuPage.Tasks) { Show("task-open", "Open Tasks to write down something you want to do.", navigation.buttons[(int)MainMenuPage.Tasks].transform as RectTransform, "Open Tasks"); return; }
+            if(progress.taskStep == 0) { Show("task-0", Phone ? "Welcome, {playerName}! Give your cat a goal. Let's add one thing you want to do today." : "Welcome, {playerName}. Let us grow stronger, one real task at a time. I will help you write your first task.", null, "Let's begin", true); return; }
+            if(navigation.CurrentPage != MainMenuPage.Tasks) { Show("task-open", Phone ? "Tap Tasks to open your list." : "Open Tasks to write down something you want to do.", navigation.GetVisibleTarget(MainMenuPage.Tasks), "Open Tasks"); return; }
             if(progress.taskStep == 1 && !await Save(p => p.taskStep = 2)) return;
             ShowTasks(); return;
         }
@@ -185,6 +206,12 @@ public sealed class TutorialController : MonoBehaviour
         int level = service.RewardLevel;
         if((progress.announcedLevel < 2 && level >= 2) || (progress.announcedLevel < 5 && level >= 5))
         {
+            if (Phone)
+            {
+                string feature = progress.announcedLevel < 2 ? "Focus" : "Boss battles";
+                Show("unlock", $"You reached Lv. {level}! {feature} unlocked.", null, "Take a look");
+                return;
+            }
             Show("unlock", progress.announcedLevel < 2 && level >= 5 ? "Your progress has opened Focus, Boss battles and the Leaderboard! Let us begin with Focus." : level >= 5 ? "You have reached Lv.5! Boss battles and the Leaderboard are now open. Explore either when you are ready." : "You have reached Lv.2! Focus is now open. I can show you how to start a training session.", null, "Take a look"); return;
         }
         if(navigation.CurrentPage == MainMenuPage.Focus && !ReadAlready("focus")) { ShowFocus(); return; }
@@ -201,7 +228,7 @@ public sealed class TutorialController : MonoBehaviour
         int step = Mathf.Clamp(progress.taskPageStep, 0, 28);
         // An unfinished older guide also gets to useful work before the tab tour.
         // This changes explanation progress only; drafts and saved tasks stay intact.
-        if(progress.taskStep < 3 && step != 5 && step != 6) {
+        if(progress.taskStep < 3 && step != 5 && (step != 6 || (Phone && !tasks.QuickAddInput))) {
             if(!await Save(p => p.taskPageStep = 5)) return;
             step = 5;
         }
@@ -210,6 +237,11 @@ public sealed class TutorialController : MonoBehaviour
             tasks.SelectTab(TaskTab.Today);
         }
 
+        if (Phone)
+        {
+            ShowPhoneTasks(PhoneTaskOrder[TaskPagePosition]);
+            return;
+        }
         if(step >= 9 && step <= 26) { ShowTaskMenuGuide(step); return; }
         RectTransform anchor; string text;
         switch(step)
@@ -244,6 +276,23 @@ public sealed class TutorialController : MonoBehaviour
         }
         Show("task-page-" + step + (step == 6 && progress.taskStep == 3 ? "-saved" : ""), text, anchor, "Continue");
         next.interactable = !RequiresTargetClick() && (step != 6 || progress.taskStep == 3);
+    }
+    void ShowPhoneTasks(int step)
+    {
+        bool saved = progress.taskStep == 3;
+        var (anchor, text) = step switch
+        {
+            5 => (tasks.TutorialAddTarget, saved ? "Tap + whenever you want to add another task." :
+                tasks.QuickAddInput ? "Your draft is still here. Continue to finish it." : "Tap + to add a task. Start with something small."),
+            6 when saved => (tasks.TutorialTaskTarget(progress.taskId), "Saved! Tap the task later to edit it, add notes or set a date."),
+            6 => (tasks.TutorialAddTarget, "Give your task a name, then tap Save."),
+            7 => (tasks.TutorialCompletionTarget(progress.taskId), "When you finish the task, tick its box to earn rewards for your cat."),
+            0 => ((RectTransform)tasks.tabButtons[0].transform, "Today shows what's due. Use Daily for routines and Todo for one-off tasks."),
+            4 => (tasks.TutorialSearchTarget, "Tap the magnifying glass to search titles, notes and tags."),
+            27 => ((RectTransform)tasks.calendar.calendarMode.transform, "Open the calendar to plan ahead. Tap a date to see its tasks or add one."),
+            _ => (tasks.TutorialMoreTarget, "Find Tags and History here. You can undo eligible completions in History.")
+        };
+        Show("task-page-" + step + (step == 6 && saved ? "-saved" : ""), text, anchor, step == 8 ? "Done" : "Continue");
     }
     void ShowTaskMenuGuide(int step)
     {
@@ -320,7 +369,11 @@ public sealed class TutorialController : MonoBehaviour
                 anchor = focusPage.pomodoroMode.transform.parent as RectTransform;
                 text = "Choose the timer that suits your work. Pomodoro pairs focus with a break. Countdown works toward a set duration. Stopwatch counts up. You can choose a mode here, then press Continue."; break;
             case 2:
-                anchor = focusPage.focusDurationCard.activeInHierarchy ? focusPage.focusDurationCard.transform as RectTransform : focusPage.timer.transform as RectTransform;
+                anchor = focusPage.focusDurationCard.activeInHierarchy
+                    ? (focusPage.focusDuration.transform.IsChildOf(focusPage.focusDurationCard.transform)
+                        ? focusPage.focusDurationCard.transform as RectTransform
+                        : focusPage.focusDuration.transform.parent as RectTransform)
+                    : focusPage.timer.rectTransform;
                 text = focusPage.focusDurationCard.activeInHierarchy ? "Set how long you want to focus. Use the time controls to choose a realistic work period, then press Continue." : "Stopwatch counts up, so it does not need a target duration. Press Continue to see what comes next."; break;
             case 3:
                 anchor = focusPage.restDurationCard.activeInHierarchy ? focusPage.restDurationCard.transform as RectTransform : focusPage.timer.transform as RectTransform;
@@ -332,7 +385,7 @@ public sealed class TutorialController : MonoBehaviour
                 anchor = focusPage.start.transform as RectTransform;
                 text = "End Focus saves earned time and rewards, including progress toward the daily Focus goal. Each session earns one Ticket per full 25 minutes, up to the daily cap. Cancelling or interrupting gives no rewards."; break;
             case 7:
-                anchor = focusStatistics && focusStatistics.open ? focusStatistics.open.transform as RectTransform : null;
+                anchor = focusStatistics && focusStatistics.open && focusStatistics.open.IsInteractable() ? focusStatistics.open.transform as RectTransform : null;
                 text = "Open Insights to review saved Focus time by day, week, month or year. Select a tag to see time spent on that activity, or choose All Tags for the full view."; break;
             case 8:
                 anchor = petWidget ? petWidget.transform.parent as RectTransform : null;
@@ -341,13 +394,26 @@ public sealed class TutorialController : MonoBehaviour
                 anchor = focusPage.start.transform as RectTransform;
                 text = "You are ready. Click Start Focus in the highlighted area to begin. Switching pages or apps will keep it running. Skip this guide if you are not ready to start."; break;
         }
-        Show("focus-step-" + step, text, anchor, "Continue");
+        if (Phone)
+        {
+            text = step switch
+            {
+                0 => "Pomodoro pairs a focus session with a break. Try 25 minutes of work and 5 minutes of rest.",
+                1 => "Choose Pomodoro, Stopwatch to count up, or Countdown to work toward a time limit.",
+                2 => focusPage.focusDurationCard.activeInHierarchy ? "Adjust your focus time here." : "Stopwatch counts up without a time limit.",
+                3 => focusPage.restDurationCard.activeInHierarchy ? "Choose a break length. Rest starts after your Pomodoro is saved." : "Only Pomodoro schedules a break.",
+                4 => "Choose a tag to track how you spend your time. You can also leave it blank.",
+                5 => "End Focus saves your time and earned rewards. Every full 25 minutes earns a ticket, up to the daily limit.",
+                _ => "Tap Start Focus when you're ready. You can return to a running timer from Home."
+            };
+        }
+        Show("focus-step-" + step, text, anchor, Phone && step == 6 ? "Done" : "Continue");
     }
     void ShowEquipment()
     {
         if(!service.EquipmentUnlocked) { Show("equipment-locked", "Claim a completed Daily Reward on the Dashboard to unlock equipment management. Opening a chest in Cat Home's Shop also unlocks it. A chest costs one Boss Ticket.", null, "Continue"); return; }
         if(navigation.CurrentPage != MainMenuPage.CatHome) {
-            Show("equipment-open", "Equipment management is open! Cat Home is where you review, equip and upgrade your gear. Press Continue to visit it. I will explain each part without spending your Fish Coins or changing your equipment.", navigation.buttons[(int)MainMenuPage.CatHome].transform as RectTransform, "Continue"); return;
+            Show("equipment-open", "Equipment management is open! Cat Home is where you review, equip and upgrade your gear. Press Continue to visit it. I will explain each part without spending your Fish Coins or changing your equipment.", navigation.GetVisibleTarget(MainMenuPage.CatHome), "Continue"); return;
         }
         int step = Mathf.Clamp(progress.equipmentStep, 0, 6);
         RectTransform anchor; string text;
@@ -367,7 +433,18 @@ public sealed class TutorialController : MonoBehaviour
             default: anchor = equipmentPage.TutorialSlots;
                 text = "Wear two or three pieces from the same Boss set to activate its bonuses. For more gear, open Shop in Cat Home. One chest draw costs one Boss Ticket. The information button shows the odds and duplicate rewards."; break;
         }
-        Show("equipment-step-" + step, text, anchor, "Continue");
+        if (Phone)
+            text = step switch
+            {
+                0 => "Your gear lives here. Earn pieces from Boss wins or open a chest in Shop.",
+                1 => "Equip one item per slot to improve attack, defence and speed.",
+                2 => "Use the tabs to see all gear, head accessories, weapons or armour.",
+                3 => "Tap an item to check its stats. Choose Equip to wear it.",
+                4 => "Tap Upgrade on an item to review the cost. You choose how many levels to buy.",
+                5 => "Auto Select equips the best combination for your current Boss.",
+                _ => "Wear two or three pieces from one Boss set to earn bonuses."
+            };
+        Show("equipment-step-" + step, text, anchor, Phone && step == 6 ? "Done" : "Continue");
     }
     void ShowBoss()
     {
@@ -379,20 +456,31 @@ public sealed class TutorialController : MonoBehaviour
         {
             case 0: anchor = bossPage.bossTitle.transform as RectTransform;
                 text = "This is your selected Boss. Earn Boss Tickets from Focus and daily missions, or use the plus next to the ticket balance to trade 100 Fish Coins per Ticket. Tickets also pay for chest draws in Cat Home."; break;
-            case 1: anchor = bossPage.catHealth;
+            case 1: anchor = bossPage.Mobile ? (RectTransform)bossPage.arena.transform : bossPage.catHealth;
                 text = "Your cat's level and equipped gear affect its battle stats. Watch its health during combat. Weapon, Body and Head equipment improve ATK, DEF and attack speed respectively."; break;
             case 2: anchor = bossPage.stageButton.transform as RectTransform;
                 text = "Use the stage selector to review the bosses and your progress. Click the highlighted stage selector to look inside. Opening the selector does not spend a Ticket."; break;
             case 3: anchor = bossPage.stageChoices[1].transform as RectTransform;
                 text = "Later bosses have extra requirements. Boss 2 needs a Boss 1 victory and Lv.10. Boss 3 needs a Boss 2 victory and Lv.20. Skipping this guide does not bypass these conditions."; break;
-            case 4: anchor = bossPage.masteryBars[0].transform.parent as RectTransform;
+            case 4: anchor = bossPage.Mobile ? bossPage.Mobile.RewardArea : bossPage.masteryBars[0].transform.parent as RectTransform;
                 text = "Each normal Boss has its own fixed mastery rewards: 5 wins unlock the Weapon, 10 wins the Body Armour, and 15 wins the Head Accessory. Open the reward chests here to claim earned pieces."; break;
             case 5: anchor = bossPage.masterChoice.transform as RectTransform;
                 text = "Your first Boss 3 victory opens Master Stage. It cycles through stronger bosses, and only victory advances the stage. Master Stage does not grant normal-boss mastery equipment."; break;
             default: anchor = bossPage.action.transform as RectTransform;
                 text = "Click Challenge to review entry. Only your confirmation spends one Boss Ticket. A valid defeat still uses it. Focus can earn Tickets under its limits. The guide never confirms for you. Skip if you are not ready."; break;
         }
-        Show("boss-step-" + step, text, anchor, "Continue");
+        if (Phone)
+            text = step switch
+            {
+                0 => "Earn Boss Tickets from Focus and daily rewards. Tap + by your tickets to buy more with Fish Coins.",
+                1 => "Your level and gear affect your health, attack, defence and speed.",
+                2 => "Tap Stages & Gear to preview bosses and rewards. Browsing costs no tickets.",
+                3 => "Beat the previous boss and reach the required level to open the next stage.",
+                4 => "Win 5, 10 and 15 times to unlock the weapon, armour and head accessory. Tap Claim to collect each piece.",
+                5 => "Beat the third boss to open the Master Stage.",
+                _ => "Tap Challenge to review the fight. One ticket is spent when you confirm."
+            };
+        Show("boss-step-" + step, text, anchor, Phone && step == 6 ? "Done" : "Continue");
     }
     void ShowLeaderboard()
     {
@@ -414,7 +502,36 @@ public sealed class TutorialController : MonoBehaviour
         if(settings && settings.gameObject.activeInHierarchy) settings.Close(); manualTopic = null; Hide(); helpPanel.SetActive(true);
         if(helpBackdrop) helpBackdrop.SetActive(true);
         helpPanel.transform.SetAsLastSibling();
-        if(helpKeyboard) helpKeyboard.Open(topics.Concat(new[]{helpClose}).ToArray(),CloseHelp);
+        if (Phone) LayoutPhoneHelp();
+        if(helpKeyboard) helpKeyboard.Open(topics.Where(t => t.isActiveAndEnabled).Concat(new[]{helpClose}).ToArray(),CloseHelp);
+    }
+    bool tallHelp;
+    void LayoutPhoneHelp()
+    {
+        tallHelp = MobileDesignTokens.IsPortrait;
+        var sheet = (RectTransform)helpPanel.transform;
+        float width = tallHelp ? 800 : 1080;
+        sheet.sizeDelta = new Vector2(width, tallHelp ? 992 : 570);
+        MobileTheme.Surface(sheet.GetComponent<Image>(), 64, Color.white);
+        var title = sheet.Find("Heading").GetComponent<TMP_Text>();
+        sheet.Find("GuideHeader").gameObject.SetActive(false);
+        MobilePopupLayout.Place(title.transform, 24, 16, width - 48, 90);
+        MobilePopupLayout.FitText(title, 49, 38);
+        topics[4].gameObject.SetActive(false);
+        int position = 0;
+        foreach (var button in topics.Concat(new[] {helpClose}))
+        {
+            if (!button.gameObject.activeSelf) continue;
+            int col = tallHelp ? 0 : position % 2, row = tallHelp ? position : position / 2;
+            MobilePopupLayout.Place(button.transform, 32 + 518 * col, 136 + 140 * row, tallHelp ? 736 : 498, 120);
+            MobileTheme.TintStates(button);
+            MobileTheme.Pill(button.image, 120, button == helpClose ? MobileTheme.Mist : MobileTheme.Sky);
+            var text = button.GetComponentInChildren<TMP_Text>(true);
+            MobilePopupLayout.FitText(text, 38, 29);
+            TaskUIBuilder.Stretch(text.rectTransform, 10, 10);
+            position++;
+        }
+        MobilePopupLayout.Apply(sheet, preferredWidth: tallHelp ? 390 : 530);
     }
     public void CloseHelp() { manualTopic = null; helpPanel.SetActive(false); if(helpBackdrop) helpBackdrop.SetActive(false); snoozed = true; }
     public async void OpenTopic(int index)
@@ -434,10 +551,12 @@ public sealed class TutorialController : MonoBehaviour
     }
     void ShowRewards()
     {
+        if (Phone) { Show("help-rewards", "Tap Rewards on Home to claim your daily goals. The first claim unlocks equipment management.", null, "Continue"); return; }
         Show("help-rewards", "On Dashboard, claim one Boss Ticket after one task, then three more after three distinct task occurrences. The 25-minute Focus goal has its own claim. Your first Daily Reward claim opens equipment management.", null, "Continue");
     }
     void ShowInbox()
     {
+        if (Phone) { Show("help-inbox", "Tap Inbox on Home to read mail and claim gifts. Deleting a letter also removes any unclaimed gift.", null, "Continue"); return; }
         Show("help-inbox", "Open the mailbox in the header to read announcements and claim gifts. You can delete a letter from the list or its details. Deleting a letter also removes its unclaimed gift.", null, "Continue");
     }
     void ShowSettings()
@@ -446,6 +565,19 @@ public sealed class TutorialController : MonoBehaviour
         ownsSettings = true;
         settings.TutorialOwnsInput = true;
         transform.SetAsLastSibling();
+        if (Phone)
+        {
+            var (control, hint) = settingsStep switch
+            {
+                0 => (settings.sound.transform.parent, "Adjust sound effects and music separately. Tap a speaker to mute it."),
+                1 => (settings.reduceMotion.transform.parent, "Turn on Reduce motion for fewer decorative effects."),
+                2 => (settings.tagsButton.transform, "Manage tags for tasks and Focus. Choose a name and colour for each tag."),
+                3 => (settings.defaultTaskTabs[0].transform.parent, "Choose which tab to open when you first visit Tasks."),
+                _ => (settings.showDashboardTasks.transform.parent, "Choose which cards appear on Home and Rewards. Hiding a card keeps its data.")
+            };
+            Show("help-settings-" + settingsStep, hint, (RectTransform)control, settingsStep == 4 ? "Done" : "Continue");
+            return;
+        }
         RectTransform anchor; string text;
         switch(settingsStep)
         {
@@ -513,7 +645,7 @@ public sealed class TutorialController : MonoBehaviour
         if(typing != null) { CompleteTyping(); return; }
         if(RequiresTargetClick() && !advancingFromTarget) return;
         if(manualTopic == "settings") {
-            if(settingsStep < 9) { settingsStep++; ShowSettings(); }
+            if(settingsStep < (Phone ? 4 : 9)) { settingsStep++; ShowSettings(); }
             else FinishSettingsGuide();
             return;
         }
@@ -586,7 +718,8 @@ public sealed class TutorialController : MonoBehaviour
         target = anchor;
         if(shown == key && panel.activeSelf) { Position(welcome); return; }
         StopTalking(); shown = key; panel.SetActive(true); panel.transform.SetAsLastSibling();
-        next.interactable = true; nextLabel.text = "Continue";
+        revealTarget = Phone && anchor;
+        next.interactable = true; nextLabel.text = Phone ? button : "Continue";
         dialogue.Show("Master Loke", text.Replace("{playerName}", (string.IsNullOrWhiteSpace(GameDataManager.Instance.GetUsername()) ? "apprentice" : GameDataManager.Instance.GetUsername())));
         Position(welcome);
         var animator = mentor.CharacterAnimator;
@@ -598,13 +731,47 @@ public sealed class TutorialController : MonoBehaviour
     void Position(bool welcome)
     {
         var root = (RectTransform)transform;
-        float width = Mathf.Min(welcome ? 940 : 660, root.rect.width - 32);
+        float unit = Phone ? MobileDesignTokens.Units(root) : 1;
+        Rect bounds = root.rect;
+        bool enteringTitle = Phone && tasks.QuickAddInput && MobileKeyboard.Height > 0;
+        if (Phone)
+        {
+            var safe = Screen.safeArea;
+            if (enteringTitle) safe.yMin = Mathf.Max(safe.yMin, MobileKeyboard.Height);
+            bounds.xMin += safe.xMin * unit / MobileMainNavigation.DisplayDensity;
+            bounds.yMin += safe.yMin * unit / MobileMainNavigation.DisplayDensity;
+            bounds.xMax -= (Screen.width - safe.xMax) * unit / MobileMainNavigation.DisplayDensity;
+            bounds.yMax -= (Screen.height - safe.yMax) * unit / MobileMainNavigation.DisplayDensity;
+        }
+        // With a tall landscape keyboard, only the highlighted field and
+        // its Save button fit. Restore the guide as soon as there is room.
+        bool showCard = !enteringTitle || bounds.height >= 268 * unit;
+        if (card.gameObject.activeSelf != showCard) card.gameObject.SetActive(showCard);
+        if (!showCard) bounds = root.rect;
+        // Keep the newly saved row, including its date and rewards, visible
+        // while explaining the task and its checkbox on short phones.
+        compactTaskTip = Phone && (shown is "task-page-6-saved" or "task-page-7")
+            && bounds.width >= 440 * unit && bounds.height < 380 * unit;
+        float width = Phone ? Mathf.Min((compactTaskTip ? 500 : 412) * unit, bounds.width - 24 * unit)
+            : Mathf.Min(welcome ? 940 : 660, root.rect.width - 32);
         bool equipmentGuide = shown != null && shown.StartsWith("equipment-");
-        float textHeight = dialogue.body.GetPreferredValues(dialogue.body.text, width - 205, Mathf.Infinity).y;
-        float height = Mathf.Min(root.rect.height - 32, Mathf.Max(equipmentGuide ? 280 : 260, textHeight + 150));
+        if (Phone)
+        {
+            dialogue.body.enableAutoSizing = true;
+            dialogue.body.fontSizeMax = 15 * unit;
+            dialogue.body.fontSizeMin = 12 * unit;
+        }
+        float height = 112 * unit;
+        if (!compactTaskTip)
+        {
+            float textHeight = dialogue.body.GetPreferredValues(dialogue.body.text, width - (Phone ? 90 * unit : 205), Mathf.Infinity).y;
+            height = Phone ? Mathf.Min(bounds.height - 24 * unit, Mathf.Max(164 * unit, textHeight + 122 * unit)) :
+                Mathf.Min(root.rect.height - 32, Mathf.Max(equipmentGuide ? 280 : 260, textHeight + 150));
+        }
         card.sizeDelta = new Vector2(width, height);
+        if (Phone) LayoutPhoneDialogue(unit, width, height);
         bool top = false;
-        bool targetInteractive = RequiresTargetClick() || shown == "task-page-4" || (shown == "task-page-6" && progress.taskStep != 3) || (shown != null && (shown == "focus-step-1" || shown == "focus-step-2" || shown == "focus-step-3" || shown == "focus-step-6"));
+        bool targetInteractive = RequiresTargetClick() || (!Phone && shown == "task-page-4") || (shown == "task-page-6" && progress.taskStep != 3) || (shown != null && (shown == "focus-step-1" || shown == "focus-step-2" || shown == "focus-step-3" || shown == "focus-step-6"));
         if(spotlight) spotlight.Show(target, targetInteractive && (!IsTyping || shown == "task-page-6"), next, skip, back);
         highlight.gameObject.SetActive(target && target.gameObject.activeInHierarchy);
         if(target && target.gameObject.activeInHierarchy)
@@ -618,7 +785,7 @@ public sealed class TutorialController : MonoBehaviour
             top = min.y < -root.rect.height * .12f;
         }
         if(pointer) {
-            bool point = target && target.gameObject.activeInHierarchy && (targetInteractive || RequiresTargetClick());
+            bool point = showCard && target && target.gameObject.activeInHierarchy && (targetInteractive || RequiresTargetClick());
             pointer.gameObject.SetActive(point);
             if(point) {
                 Vector2 min = root.InverseTransformPoint(corners[0]), max = root.InverseTransformPoint(corners[2]);
@@ -633,16 +800,49 @@ public sealed class TutorialController : MonoBehaviour
         card.anchorMin = card.anchorMax = welcome ? new Vector2(.5f, 0) : new Vector2(1, top ? 1 : 0);
         card.pivot = welcome ? new Vector2(.5f, 0) : new Vector2(1, top ? 1 : 0);
         card.anchoredPosition = new Vector2(welcome ? 0 : -16, top ? -95 : 18);
-        if(target && target.gameObject.activeInHierarchy) PlaceBesideTarget(root, width, height);
+        if(target && target.gameObject.activeInHierarchy) PlaceBesideTarget(root, bounds, width, height);
+        else if (Phone)
+        {
+            card.anchorMin = card.anchorMax = root.pivot;
+            card.pivot = new Vector2(.5f, 0);
+            card.anchoredPosition = new Vector2(bounds.center.x,
+                bounds.yMin + Mathf.Min(bounds.height - height - 12 * unit, 86 * unit));
+        }
     }
-    void PlaceBesideTarget(RectTransform root, float width, float height)
+    void LayoutPhoneDialogue(float unit, float width, float height)
     {
+        var label = card.Find("Label");
+        MobileTheme.Surface(card.GetComponent<Image>(), 24 * unit, Color.white);
+        MobileTheme.Pill(label.GetComponent<Image>(), 26 * unit, MobileTheme.Apricot);
+        dialogue.body.color = dialogue.speaker.color = TaskUIBuilder.Ink;
+        dialogue.speaker.enableAutoSizing = false;
+        dialogue.speaker.fontSize = (compactTaskTip ? 14 : 16) * unit;
+        if (compactTaskTip)
+        {
+            MobilePopupLayout.Place(mentor.transform, 32 * unit, 0, 58 * unit, 78 * unit);
+            MobilePopupLayout.Place(label, 10 * unit, 74 * unit, 102 * unit, 26 * unit);
+            MobilePopupLayout.Place(dialogue.speaker.transform, 13 * unit, 74 * unit, 96 * unit, 26 * unit);
+            MobilePopupLayout.Place(dialogue.body.transform, 122 * unit, 8 * unit, width - 138 * unit, 42 * unit);
+            return;
+        }
+        MobilePopupLayout.Place(mentor.transform, 9 * unit, 10 * unit, 58 * unit, 78 * unit);
+        MobilePopupLayout.Place(label, 68 * unit, 10 * unit, 130 * unit, 26 * unit);
+        MobilePopupLayout.Place(dialogue.speaker.transform, 72 * unit, 10 * unit, 116 * unit, 26 * unit);
+        MobilePopupLayout.Place(dialogue.body.transform, 70 * unit, 40 * unit, width - 90 * unit, height - 111 * unit);
+    }
+    void PlaceBesideTarget(RectTransform root, Rect bounds, float width, float height)
+    {
+        // Highlight only the checkbox, but leave its whole task readable.
+        if (Phone && shown == "task-page-7")
+        {
+            var row = target.GetComponentInParent<TaskRowBindings>();
+            if (row) ((RectTransform)row.transform).GetWorldCorners(corners);
+        }
         Vector2 min = root.InverseTransformPoint(corners[0]), max = root.InverseTransformPoint(corners[2]);
-        var bounds = root.rect;
         var targetRect = Rect.MinMaxRect(min.x, min.y, max.x, max.y);
         Vector2 best = default;
         float bestScore = float.PositiveInfinity;
-        for(int side = 0; side < 4; side++) {
+        for(int side = compactTaskTip ? 2 : 0; side < 4; side++) {
             float gap = 24;
             // Wide task rows put the card below their pointing arrow. Reserve
             // that arrow's existing extent so it cannot cover the nameplate.
@@ -668,11 +868,31 @@ public sealed class TutorialController : MonoBehaviour
     }
     void LateUpdate()
     {
+        if (Phone && helpPanel.activeSelf && tallHelp != MobileDesignTokens.IsPortrait) LayoutPhoneHelp();
         if(!panel || !panel.activeSelf) return;
+        if (revealTarget && target && target.gameObject.activeInHierarchy)
+        {
+            revealTarget = false;
+            // Settings and the backpack are scrollable on a phone. Reveal the
+            // current control once, after its containing layout has been bound.
+            foreach (var scroll in target.GetComponentsInParent<ScrollRect>())
+            {
+                if (!scroll.vertical || !scroll.content || !scroll.viewport || !target.IsChildOf(scroll.content)) continue;
+                float excess = scroll.content.rect.height - scroll.viewport.rect.height;
+                if (excess <= 0) continue;
+                Vector2 center = scroll.viewport.InverseTransformPoint(target.TransformPoint(target.rect.center));
+                scroll.StopMovement();
+                scroll.verticalNormalizedPosition = Mathf.Clamp01(scroll.verticalNormalizedPosition +
+                    (center.y - scroll.viewport.rect.center.y) / excess);
+            }
+        }
         if(shown == "task-page-6") target = progress != null && progress.taskStep == 3 ? tasks.TutorialTaskTarget(progress.taskId) : tasks.TutorialAddTarget;
         Position(shown == "task-0");
     }
-    bool RequiresTargetClick() => shown == "task-open" || shown == "task-page-0" || shown == "task-page-1" || shown == "task-page-2" || shown == "task-page-3" || (shown == "task-page-5" && progress.taskStep != 3 && !tasks.QuickAddInput) || shown == "task-page-8" || shown == "boss-step-2" || shown == "boss-step-6" || shown == "focus-step-6";
+    bool RequiresTargetClick() => shown == "task-open" ||
+        (!Phone && shown is "task-page-0" or "task-page-1" or "task-page-2" or "task-page-3" or "task-page-8") ||
+        (shown == "task-page-5" && progress.taskStep != 3 && !tasks.QuickAddInput) ||
+        shown == "boss-step-2" || (!Phone && shown is "boss-step-6" or "focus-step-6");
     void Observe(Button button)
     {
         if(observedButton == button) return;
@@ -694,9 +914,39 @@ public sealed class TutorialController : MonoBehaviour
         next.gameObject.SetActive(!waitingForAction);
         next.interactable = !waitingForAction;
         if(back) back.gameObject.SetActive(CanGoBack);
-        float x = 28;
-        PositionAction(back,ref x); PositionAction(next,ref x); PositionAction(skip,ref x);
+        if (Phone)
+        {
+            float unit = MobileDesignTokens.Units(card);
+            float edge = (compactTaskTip ? 122 : 12) * unit;
+            float side = 68 * unit;
+            float end = card.rect.width - 12 * unit;
+            PositionPhoneAction(skip, edge, side, unit);
+            if (back && back.gameObject.activeSelf)
+            {
+                PositionPhoneAction(back, edge + side + 6 * unit, side, unit);
+                edge += side + 6 * unit;
+            }
+            float primary = Mathf.Min(154 * unit, end - edge - side - 6 * unit);
+            PositionPhoneAction(next, end - primary, primary, unit);
+        }
+        else
+        {
+            float x = 28;
+            PositionAction(back,ref x); PositionAction(next,ref x); PositionAction(skip,ref x);
+        }
         Observe(RequiresTargetClick() && target ? target.GetComponent<Button>() : null);
+    }
+    void PositionPhoneAction(Button button, float x, float width, float unit)
+    {
+        if (!button || !button.gameObject.activeSelf) return;
+        MobilePopupLayout.Place(button.transform, x, card.rect.height - 60 * unit, width, 48 * unit);
+        MobileTheme.TintStates(button);
+        MobileTheme.Pill(button.image, 48 * unit, button == next ? MobileTheme.Action : MobileTheme.Mist);
+        var label = button.GetComponentInChildren<TMP_Text>();
+        label.enableAutoSizing = true;
+        label.fontSizeMin = 12 * unit;
+        label.fontSizeMax = 15 * unit;
+        TaskUIBuilder.Stretch(label.rectTransform, 3 * unit, 3 * unit);
     }
     static void PositionAction(Button button, ref float x)
     {

@@ -54,6 +54,16 @@ public sealed class LeaderboardRowUI : MonoBehaviour, ISelectHandler
                 normalColors[i] = labels[i].color;
                 normalStyles[i] = labels[i].fontStyle;
             }
+            float units = MobileDesignTokens.Units(transform);
+            if (units > 0)
+            {
+                if (rank) rank.fontSize = Mathf.Max(rank.fontSize, MobileDesignTokens.FontSubhead * units);
+                if (playerName) playerName.fontSize = Mathf.Max(playerName.fontSize, MobileDesignTokens.FontBody * units);
+                if (level) level.fontSize = Mathf.Max(level.fontSize, MobileDesignTokens.FontCaption * units);
+                if (score) score.fontSize = Mathf.Max(score.fontSize, MobileDesignTokens.FontBody * units);
+                if (TryGetComponent<LayoutElement>(out var le))
+                    le.minHeight = Mathf.Max(le.minHeight, 64 * units);
+            }
         }
         // Rows are reused across categories and account changes.
         for (int i = 0; i < labels.Length; i++)

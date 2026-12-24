@@ -33,6 +33,9 @@ public sealed class FocusStatisticsUI : MonoBehaviour
     UnityEngine.Events.UnityAction[] periodActions;
     DateTime observedDay;
     int queryGeneration;
+    int lastCloseFrame = -1;
+    FocusStatisticsPhoneLayout phoneLayout;
+    internal bool HandlingInput => panel.activeSelf || lastCloseFrame == Time.frameCount;
     void Awake()
     {
         open.onClick.AddListener(Show); close.onClick.AddListener(Hide);
@@ -78,7 +81,13 @@ public sealed class FocusStatisticsUI : MonoBehaviour
             events.SetSelectedGameObject(close.gameObject);
     }
     public void Show() { if(service == null || !service.IsReady)return;Date=service.LocalNow.Date;SelectedTag=null;panel.SetActive(true);panel.transform.SetAsLastSibling();Refresh();if(EventSystem.current)EventSystem.current.SetSelectedGameObject(null); }
-    public void Hide() { ++queryGeneration;panel.SetActive(false);if(EventSystem.current&&open.gameObject.activeInHierarchy)EventSystem.current.SetSelectedGameObject(open.gameObject); }
+    public void Hide() { ++queryGeneration;lastCloseFrame = Time.frameCount;panel.SetActive(false);if(EventSystem.current&&open.gameObject.activeInHierarchy)EventSystem.current.SetSelectedGameObject(open.gameObject); }
+    void LateUpdate()
+    {
+        if (!panel.activeSelf || !MobileMainNavigation.UseAdaptiveLayout) return;
+        phoneLayout ??= new FocusStatisticsPhoneLayout(this);
+        phoneLayout.Fit();
+    }
     public void ChoosePeriod(FocusStatisticsPeriod period) { Period=period;Refresh(); }
     void Previous() { Date=FocusStatistics.Move(Date,Period,-1);Refresh(); }
     void Next() { if(!next.interactable)return;Date=FocusStatistics.Move(Date,Period,1);Refresh(); }
@@ -158,6 +167,7 @@ public sealed class FocusStatisticsUI : MonoBehaviour
             xLabels[i].text=Data.labels[i];var rect=xLabels[i].rectTransform;rect.anchorMin=rect.anchorMax=new Vector2((i+.5f)/values.Length,0);rect.anchoredPosition=new Vector2(0,-22);
         }
         for(int i=0;i<yLabels.Length;i++)yLabels[i].text=(graph.Maximum/3600*i/4).ToString("0.##",CultureInfo.InvariantCulture)+"h";
+        phoneLayout?.FitBuckets();
         foreach(var row in rows)Tint(row,row.name==SelectedTag);Tint(allTags,SelectedTag==null);Hover(-1,-1);
         if(allTagsIcon)allTagsIcon.color=SelectedTag==null?Color.white:TaskUIBuilder.Ink;
     }
@@ -194,7 +204,10 @@ public sealed class FocusStatisticsUI : MonoBehaviour
         colorService=service;colorVersion=version;
     }
     static void Tint(Button button,bool selected) {
-        if(button.targetGraphic)button.targetGraphic.color=selected?new Color32(96,115,168,255):new Color32(231,239,250,255);
+        if (button.targetGraphic)
+            button.targetGraphic.color = MobileMainNavigation.UseAdaptiveLayout
+                ? selected ? MobileTheme.Navy : MobileTheme.Mist
+                : selected ? new Color32(96,115,168,255) : new Color32(231,239,250,255);
         var label=button.transform.Find("Text")?.GetComponent<TMP_Text>();
         if(label)label.color=selected?Color.white:TaskUIBuilder.Ink;
         var duration=button.transform.Find("Duration");

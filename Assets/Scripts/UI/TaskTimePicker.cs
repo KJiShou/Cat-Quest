@@ -41,6 +41,7 @@ public class TaskTimePicker : MonoBehaviour
         minuteWheel.SetValue(minute);
         draftPm = isPm;
         am.SetIsOnWithoutNotify(!isPm); pm.SetIsOnWithoutNotify(isPm);
+        if (MobilePopupLayout.Apply(popup, bottomSheet: true)) return;
         var canvas = timeButton.GetComponentInParent<Canvas>().rootCanvas;
         var overlayRect = (RectTransform)overlay.transform;
         var corners = new Vector3[4];

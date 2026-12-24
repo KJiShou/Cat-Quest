@@ -4,10 +4,11 @@ public sealed class SettingsLauncher : MonoBehaviour
 {
     public SettingsPanelUI settingsPrefab;
     [SerializeField] SettingsPanelUI instance;
-    public void Open()
+    public void Open() => OpenFrom(gameObject);
+
+    public void OpenFrom(GameObject opener)
     {
-        if (!instance) return;
-        instance.Open(gameObject);
+        if (instance) instance.Open(opener);
     }
     public void OpenUpdates(GameObject opener)
     {
