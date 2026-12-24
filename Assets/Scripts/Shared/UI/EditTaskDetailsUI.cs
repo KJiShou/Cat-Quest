@@ -459,7 +459,7 @@ public class EditTaskDetailsUI : MonoBehaviour
         customRepeatEndRow.SetActive(customRepeatRow.activeSelf);
         repeatDays.gameObject.SetActive(customRepeatRow.activeSelf && repeatUnit.value == (int)RepeatUnit.Weeks);
         if (dailyToggle.isOn && !datePicker.HasDate) datePicker.LoadValue(datePicker.SelectedDate);
-        datePicker.noDateLabel.text = dailyToggle.isOn ? "No date � Turn off repeat" : "No date";
+        datePicker.noDateLabel.text = dailyToggle.isOn ? "No date (turn off repeat)" : "No date";
     }
 
     static readonly RepeatUnit[] Presets = { RepeatUnit.Days, RepeatUnit.Days, RepeatUnit.Weeks,

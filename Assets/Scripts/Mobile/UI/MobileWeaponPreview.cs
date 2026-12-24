@@ -35,7 +35,8 @@ public sealed class MobileWeaponPreview : MonoBehaviour
 
     private IEnumerator TryWeapon(int style)
     {
-        const float closeUp = .70f;
+        // Keep the blade arc inside the gap between the header and the backpack.
+        const float closeUp = .88f;
         yield return Zoom(1, closeUp, .15f);
         if (pose.Active)
         {

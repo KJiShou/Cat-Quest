@@ -137,7 +137,12 @@ public sealed class EquipmentPageUI : MonoBehaviour
                 else cell.legendaryEffect.Stop();
             }
         }
-        int emptyCount=items.Length==0?0:Mathf.Max(inventory.Columns*4,Mathf.CeilToInt(items.Length/(float)inventory.Columns)*inventory.Columns)-items.Length;
+        RefreshEmptySlots();
+    }
+    internal void RefreshEmptySlots()
+    {
+        int position = inventory.VisibleItemCount;
+        int emptyCount = position == 0 ? 0 : inventory.Columns * inventory.Rows - position;
         while (emptyCells.Count < emptyCount) {
             var cell=Instantiate(inventory.emptyTemplate,backpack); cell.name="EmptySlot"; emptyCells.Add(cell);
             if (MobileMainNavigation.UseAdaptiveLayout)
@@ -258,7 +263,7 @@ public sealed class EquipmentPageUI : MonoBehaviour
         bool success=(await service.ClaimEquipmentAsync(def.Id)).Succeeded;
         if (!this || !isActiveAndEnabled) return;
         claimView.Show(service.EquipmentSnapshot,claimView.Boss,service.EquipmentUnlocked);
-        claimView.status.text=success?"Received "+def.Name+" � "+EquipmentRules.Effect(def,1):service.LastError;
+        claimView.status.text=success?"Received "+def.Name+" - "+EquipmentRules.Effect(def,1):service.LastError;
         if(success)claimView.PlayCollected(slot);
         RefreshModalKeyboard(true);
     }

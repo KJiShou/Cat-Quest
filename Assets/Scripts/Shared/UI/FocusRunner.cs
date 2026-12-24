@@ -9,6 +9,8 @@ public sealed class FocusRunner : MonoBehaviour
     private WindowsFocusNotificationSink notificationSink;
     private FocusNotificationCoordinator notifications;
     private bool notificationsEnabled;
+    private bool paused;
+    private int? previousSleepTimeout;
     public int NotificationAttempts => notifications?.Attempts ?? 0;
     public int NotificationsAccepted => notifications?.Accepted ?? 0;
     public int NotificationsShown => notificationSink?.Shown ?? 0;
@@ -56,6 +58,7 @@ public sealed class FocusRunner : MonoBehaviour
     {
         double now = Now;
         Controller.Advance(now - lastTime);
+        SetKeepAwake(Application.isMobilePlatform && !paused && controller.Phase == FocusPhase.Focusing);
         lastTime = now;
         notificationSink?.Tick();
     }
@@ -69,12 +72,29 @@ public sealed class FocusRunner : MonoBehaviour
     }
     private void OnApplicationPause(bool paused)
     {
+        this.paused = paused;
+        if (paused) SetKeepAwake(false);
         if (service?.CloudEnabled == true) {
             if (!paused) controller?.FollowSharedSession(service.SharedFocus);
         } else if (paused && controller != null) _ = controller.CancelAsync(true);
         lastTime = Now;
     }
-    private void OnApplicationQuit() { DisposeNotifications(); }
+    private void SetKeepAwake(bool awake)
+    {
+        if (awake == previousSleepTimeout.HasValue) return;
+        if (awake)
+        {
+            previousSleepTimeout = Screen.sleepTimeout;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+        }
+        else
+        {
+            Screen.sleepTimeout = previousSleepTimeout.Value;
+            previousSleepTimeout = null;
+        }
+    }
+    private void OnDisable() => SetKeepAwake(false);
+    private void OnApplicationQuit() { SetKeepAwake(false); DisposeNotifications(); }
     private void OnDestroy() { DisposeNotifications(); }
     private void DisposeNotifications()
     {

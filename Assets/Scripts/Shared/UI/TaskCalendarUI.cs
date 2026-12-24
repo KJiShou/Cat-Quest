@@ -745,7 +745,15 @@ public sealed class TaskCalendarUI : MonoBehaviour
         bool modal = owner.HasTaskModal || dropdown;
         if (modal) { returningFromModal = true; return; }
         if (returningFromModal) { returningFromModal = false; return; }
-        if (UiInput.BackPressed) { if (owner.IsEditing || selected != null) Back(); else if (DrawerOpen) CloseDrawer(); return; }
+        if (UiInput.BackPressed)
+        {
+            if (owner.IsEditing || selected != null) Back();
+            else if (DrawerOpen) CloseDrawer();
+#if UNITY_ANDROID && !UNITY_EDITOR
+            else owner.BackFromTaskRoot();
+#endif
+            return;
+        }
         if (owner.IsEditing) return;
         if (UiInput.TabPressed && EventSystem.current)
         {

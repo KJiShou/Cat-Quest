@@ -167,12 +167,17 @@ internal sealed class FocusPortraitLayout
             if (pageSurface) SetPageSurfaceVisible(true);
             quick = false;
         }
-        bool entering = IsTrainingOpen && trainingScreen.IsEntering;
-        if (activeSession && (quick || entering || (navigation && navigation.IsPortraitPhone &&
-            (!setupRequested || phase != FocusPhase.Saving || IsTrainingOpen))))
+        // A high-density phone can cross the compact breakpoint on rotation.
+        // Keep the same full-screen session independent of the setup layout.
+        bool starting = phase == FocusPhase.Saving && page.Controller.OperationPending && !IsTrainingOpen;
+        if (activeSession && navigation && !starting)
         {
             if (!IsTrainingOpen) OpenTraining((setupRequested || quick) && phase == FocusPhase.Focusing);
-            if (IsTrainingOpen && !trainingScreen.RevealingPage) return;
+            if (IsTrainingOpen)
+            {
+                if (trainingPlacements.Count > 0) FitTrainingStage();
+                return;
+            }
         }
         else if (IsTrainingOpen) CloseTraining();
         if (setupRequested && phase is FocusPhase.Focusing or FocusPhase.Resting)
@@ -384,21 +389,13 @@ internal sealed class FocusPortraitLayout
         trainingScreen.Open(page, departureHome, ShowTraining);
     }
 
-    private bool ShowTraining()
+    private void ShowTraining()
     {
         navigation.LeaveHomeFocusSetup();
         departureHome = null;
-        if (!navigation.IsPortraitPhone)
-        {
-            // Landscape keeps its existing scene, timer and controls under the wipe.
-            navigation.ShowingTraining = false;
-            SetPageSurfaceVisible(true);
-            return false;
-        }
         originalStageWidth = stagePreview.horizontalHalfWidth;
         originalStageOffset = stagePreview.framingOffset;
-        stagePreview.horizontalHalfWidth = 4.5f;
-        stagePreview.framingOffset += new Vector2(-1.8f, .85f);
+        FitTrainingStage();
         Mount(scene, trainingScreen.scene, trainingPlacements);
         if (backing) Mount(backing, trainingScreen.timer, trainingPlacements);
         Mount(page.timer.rectTransform, trainingScreen.timer, trainingPlacements);
@@ -417,7 +414,13 @@ internal sealed class FocusPortraitLayout
         foreach (var button in new[] { page.endEarly, page.endRest, page.retry })
             MobileTheme.Pill(button.image, trainingScreen.action.rect.height, Color.white);
         Enlarge(page.timer, 58);
-        return true;
+    }
+
+    private void FitTrainingStage()
+    {
+        bool narrow = MobileDesignTokens.IsPortrait;
+        stagePreview.horizontalHalfWidth = narrow ? 4.5f : originalStageWidth;
+        stagePreview.framingOffset = originalStageOffset + (narrow ? new Vector2(-1.8f, .85f) : Vector2.zero);
     }
 
     public void CloseTraining()

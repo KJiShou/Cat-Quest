@@ -14,6 +14,8 @@ public sealed class CharacterHomePreview : MonoBehaviour
     public bool fixedFraming;
     [Min(.1f)] public float framingZoom = 1;
     public Vector2 framingOffset;
+    // Normalized location of the actor, independent of the animated preview zoom.
+    internal Vector2 ViewportFocus { get; set; } = Vector2.one * .5f;
     public Vector3 stageOffset;
     public Material characterMaterial;
     // Optional remote presentation. Existing home/dashboard previews remain local.
@@ -227,6 +229,8 @@ public sealed class CharacterHomePreview : MonoBehaviour
         previewCamera.orthographicSize = showSceneBackground && (!ownedStage || environmentPrefab) ? backgroundOrthographicSize : Mathf.Max(ownedStage ? .1f : 1f,
             halfSize.y / fill, halfSize.x / (aspect * fill)) / Mathf.Max(.1f, framingZoom);
         var center = (fixedFraming ? fixedCenter : bounds.center) + new Vector3(framingOffset.x * halfSize.x, framingOffset.y * halfSize.y, 0);
+        center.x += (.5f - ViewportFocus.x) * 2 * previewCamera.orthographicSize * aspect;
+        center.y += (.5f - ViewportFocus.y) * 2 * previewCamera.orthographicSize;
         var framing = new Vector3(center.x, center.y, previewCamera.transform.position.z);
         if (parallax) parallax.Apply(framing);
         else previewCamera.transform.position = framing;

@@ -62,7 +62,14 @@ public sealed class TutorialSpotlight : MaskableGraphic
             index=index<0?0:(index+direction+active.Count)%active.Count;
             EventSystem.current.SetSelectedGameObject(active[index].gameObject);
         }
-        else if(index<0) EventSystem.current.SetSelectedGameObject(active[0].gameObject);
+        else if(index<0) {
+            // Block submission to the page below without highlighting a target on touch.
+            bool move = keyboard != null && (keyboard.upArrowKey.wasPressedThisFrame ||
+                keyboard.downArrowKey.wasPressedThisFrame || keyboard.leftArrowKey.wasPressedThisFrame ||
+                keyboard.rightArrowKey.wasPressedThisFrame);
+            if (move || EventSystem.current.currentSelectedGameObject)
+                EventSystem.current.SetSelectedGameObject(move ? active[0].gameObject : null);
+        }
     }
     void LateUpdate() { UpdateHole(); }
     void UpdateHole()

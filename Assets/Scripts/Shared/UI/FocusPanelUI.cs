@@ -142,7 +142,7 @@ public sealed class FocusPanelUI : MonoBehaviour
         // Return only once the tracked session has a committed result, including after a retry.
         if (homeAfterSession != null && !focus.OperationPending &&
             focus.LastResult?.id == homeAfterSession &&
-            (focus.Phase is FocusPhase.Resting or FocusPhase.Finished) &&
+            (focus.Phase is FocusPhase.Resting or FocusPhase.Finished or FocusPhase.Interrupted) &&
             navigation.CurrentPage == MainMenuPage.Focus && navigation.ShowPage(MainMenuPage.Dashboard))
             return;
         if (quickStart || !MobileMainNavigation.UseAdaptiveLayout) return;
@@ -186,12 +186,11 @@ public sealed class FocusPanelUI : MonoBehaviour
         }
         var mobile = MobileMainNavigation.UseAdaptiveLayout ? navigation.GetComponent<MobileMainNavigation>() : null;
         bool fromPhone = mobile && mobile.IsCompact;
-        bool returnHome = fromPhone && mobile.IsPortraitPhone;
         var target = quickStart ? navigation.pages[(int)MainMenuPage.Focus].GetComponent<FocusPanelUI>() : this;
         if (quickStart && fromPhone) mobile.PrepareQuickDeparture();
         if (!await focus.StartAsync() || !target || !target.isActiveAndEnabled) return;
         if (fromPhone && mobile) mobile.TrackMobileSession(focus.SessionId);
-        if (returnHome) target.homeAfterSession = focus.SessionId;
+        if (fromPhone) target.homeAfterSession = focus.SessionId;
     }
     private void EndEarly() => ConfirmSessionAction(false);
     private void Cancel() => ConfirmSessionAction(false);

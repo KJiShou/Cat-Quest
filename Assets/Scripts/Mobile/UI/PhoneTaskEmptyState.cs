@@ -30,11 +30,14 @@ public sealed class PhoneTaskEmptyState : MonoBehaviour
 
         bool tall = MobileDesignTokens.IsPortrait;
         TaskUIBuilder.Height((RectTransform)transform, Height * unit);
-        float middle = tall ? .5f : .57f;
-        Place(art, tall ? .5f : .18f, tall ? 28 : 26, 86, 86);
-        Place(heading.rectTransform, middle, tall ? 123 : 7, tall ? 280 : 350, 29);
-        Place(hint.rectTransform, middle, tall ? 152 : 35, tall ? 270 : 350, 38);
-        Place((RectTransform)action.transform, middle, tall ? 199 : 79, 176, 50);
+        bool shortScreen = !tall && Screen.safeArea.height / MobileMainNavigation.DisplayDensity < 330;
+        float middle = tall ? .5f : shortScreen ? .48f : .57f;
+        Place(art, tall ? .5f : shortScreen ? .10f : .18f, tall ? 28 : shortScreen ? 7 : 26,
+            shortScreen ? 66 : 86, shortScreen ? 66 : 86);
+        Place(heading.rectTransform, middle, tall ? 123 : 7, tall ? 280 : shortScreen ? 264 : 350, 29);
+        Place(hint.rectTransform, middle, tall ? 152 : 35, tall ? 270 : shortScreen ? 264 : 350, 38);
+        Place((RectTransform)action.transform, shortScreen ? .86f : middle, tall ? 199 : shortScreen ? 15 : 79,
+            shortScreen ? 124 : 176, 50);
         MobilePopupLayout.FitText(heading, 20 * unit, 16 * unit);
         MobilePopupLayout.FitText(hint, 15 * unit, 13 * unit);
         MobilePopupLayout.FitText(actionLabel, 16 * unit, 14 * unit);

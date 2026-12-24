@@ -71,6 +71,7 @@ public partial class TaskSystemUI : MonoBehaviour
     public TMP_FontAsset font;
     public SqlitePlayerService Service { get; private set; }
     public TaskTab CurrentTab { get; private set; }
+    private TaskTab lastMainTab = TaskTab.Today;
     public string SelectedKey { get; private set; }
     private TaskUIBuilder ui;
     private TaskListViewport rows;
@@ -183,11 +184,19 @@ public partial class TaskSystemUI : MonoBehaviour
             return;
         }
 #if UNITY_ANDROID && !UNITY_EDITOR
-        if (UiInput.BackPressed && (!mobileNavigation || !mobileNavigation.IsMoreOpen)
+        if (UiInput.BackPressed
             && !TouchScreenKeyboard.visible && TaskDialogKeyboard.LastDismissFrame != Time.frameCount)
         {
             if (filters && filters.gameObject.activeInHierarchy) filters.Dismiss();
             else if (ContextOpen) CloseTaskContext();
+            else if (PhoneListActive && !editing && !quickInput && SelectedKey == null
+                && !HasTaskModal && !TutorialOwnsInput && !calendar.Active)
+            {
+                if (phoneControls.CloseSearchIfOpen()) return;
+                if (CurrentTab is TaskTab.Tags or TaskTab.History) ReturnToTaskList();
+                else BackFromTaskRoot();
+                return;
+            }
             else if (!(editing && editor.DismissMobileSelection())) ReturnToTaskList();
         }
 #endif
@@ -205,6 +214,13 @@ public partial class TaskSystemUI : MonoBehaviour
             details.RefreshScheduleColor(Service);
         }
     }
+#if UNITY_ANDROID && !UNITY_EDITOR
+    internal void BackFromTaskRoot()
+    {
+        if (!TutorialOwnsInput && mobileNavigation && mobileNavigation.CanLeaveTasksOnBack)
+            mobileNavigation.OpenDashboard();
+    }
+#endif
     private void OnEnable()
     {
         if(Service!=null) { _ = Service.RefreshDateAsync(); Service.RecordsChanged += RefreshRecords; RestoreBrowseState(CurrentTab); Refresh(); }
@@ -352,7 +368,11 @@ public partial class TaskSystemUI : MonoBehaviour
             || quickInput || (calendar && calendar.Active)) return;
         if (!PrepareToDiscardDraft(ReturnToTaskList)) return;
         if (editing) CancelDraft();
-        if (SelectedKey == null) return;
+        if (SelectedKey == null)
+        {
+            if (CurrentTab is TaskTab.Tags or TaskTab.History) SelectTab(lastMainTab);
+            return;
+        }
         SelectedKey = null;
         Refresh();
     }
@@ -403,6 +423,7 @@ public partial class TaskSystemUI : MonoBehaviour
         if(!PrepareToDiscardDraft(()=>SelectTab(tab))) return;
         outsideClickSelection=null;
         RememberBrowseState(); CancelDraft();
+        if (CurrentTab is TaskTab.Today or TaskTab.Daily or TaskTab.Todo) lastMainTab = CurrentTab;
         if(CurrentTab!=tab) { CurrentTab=tab; RestoreBrowseState(tab); }
         Refresh();
     }

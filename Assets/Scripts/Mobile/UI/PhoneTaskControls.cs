@@ -11,6 +11,8 @@ public sealed class PhoneTaskControls : MonoBehaviour
     public GameObject rowTemplate;
     public PhoneTaskEmptyState emptyTemplate;
     TaskSystemUI owner;
+    readonly RectTransform[] dots = new RectTransform[3];
+    TaskDialogKeyboard menuKeyboard;
     RectTransform searchBox, viewBar, switchFrame;
     TMP_Text pageTitle;
     Transform headingIcon;
@@ -38,6 +40,16 @@ public sealed class PhoneTaskControls : MonoBehaviour
     public void Bind(TaskSystemUI tasks)
     {
         owner = tasks;
+        menuKeyboard = backdrop.gameObject.AddComponent<TaskDialogKeyboard>();
+        more.GetComponentInChildren<TMP_Text>(true).enabled = false;
+        for (int i = 0; i < dots.Length; i++)
+        {
+            var dot = TaskUIBuilder.Rect(more.transform, "Dot");
+            var face = dot.gameObject.AddComponent<Image>();
+            face.raycastTarget = false;
+            MobileTheme.Circle(face, TaskUIBuilder.Ink);
+            dots[i] = dot;
+        }
         headingLayout = owner.listHeading.GetComponent<LayoutElement>();
         headingRow = owner.listHeading.transform.parent.GetComponent<LayoutElement>();
         this.toolbar = (RectTransform)headingRow.transform;
@@ -116,8 +128,6 @@ public sealed class PhoneTaskControls : MonoBehaviour
         history.onClick.AddListener(() => Choose(TaskTab.History));
         add.onClick.AddListener(tasks.BeginAdd);
         home.onClick.AddListener(tasks.ReturnToTaskList);
-        tags.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = history };
-        history.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = tags };
         SetVisible(false);
     }
 
@@ -165,8 +175,11 @@ public sealed class PhoneTaskControls : MonoBehaviour
             tabsLayout.SetPhone(enabled);
             owner.calendar.RefreshViewButtons();
         }
+        // Fit the toolbar beside the tabs even when a landscape cutout reduces the safe width.
+        // A third header row leaves less than one task visible on short phones.
+        const float inlineWidth = 248 + 3 * 76 + 24; // Toolbar, tabs and outer padding in dp.
         bool inline = enabled && Screen.safeArea.width > Screen.safeArea.height &&
-            Screen.safeArea.width >= 550 * MobileMainNavigation.DisplayDensity;
+            Screen.safeArea.width >= inlineWidth * MobileMainNavigation.DisplayDensity;
         if (inlineToolbar != inline)
         {
             inlineToolbar = inline;
@@ -236,9 +249,13 @@ public sealed class PhoneTaskControls : MonoBehaviour
             TaskUIBuilder.Stretch((RectTransform)owner.search.transform, 3*units, 3*units, 2*units, 2*units);
             foreach(var icon in new[]{owner.calendar.listViewIcon,owner.calendar.calendarViewIcon})
                 Box(icon.rectTransform, .5f, 0, 23);
-            menu.sizeDelta = new Vector2(142,100)*units;
+            menu.sizeDelta = new Vector2(154,112)*units;
+            MobilePopupLayout.Place(tags.transform, 6 * units, 6 * units, 142 * units, 48 * units);
+            MobilePopupLayout.Place(history.transform, 6 * units, 58 * units, 142 * units, 48 * units);
+            MobileTheme.Lift(menu.GetComponent<Image>(), 3 * units);
             foreach(var label in menu.GetComponentsInChildren<TMP_Text>(true)) label.fontSize = 17*units;
-            more.GetComponentInChildren<TMP_Text>(true).fontSize=16*units;
+            for (int i = 0; i < dots.Length; i++)
+                Box(dots[i], .5f, (i - 1) * 9, 5.5f);
         }
         float right = showAdd ? 60 : 2;
         Box(switchFrame, 1, -right-50, 50, 100);
@@ -310,6 +327,12 @@ public sealed class PhoneTaskControls : MonoBehaviour
         owner.search.SetTextWithoutNotify("");
         ShowSearch(false);
     }
+    internal bool CloseSearchIfOpen()
+    {
+        if (!searching) return false;
+        SetSearch(false);
+        return true;
+    }
     void SetSearch(bool value)
     {
         CloseMenu(false);
@@ -322,15 +345,17 @@ public sealed class PhoneTaskControls : MonoBehaviour
         if(MenuOpen) {CloseMenu(true);return;}
         backdrop.gameObject.SetActive(true);
         PositionMenu();
-        var selected = owner.CurrentTab == TaskTab.History ? history : tags;
         tags.GetComponentInChildren<TMP_Text>().color = owner.CurrentTab == TaskTab.Tags ? TaskUIBuilder.Blue : TaskUIBuilder.Ink;
         history.GetComponentInChildren<TMP_Text>().color = owner.CurrentTab == TaskTab.History ? TaskUIBuilder.Blue : TaskUIBuilder.Ink;
-        selected.Select();
+        if (UnityEngine.EventSystems.EventSystem.current)
+            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+        menuKeyboard.Open(new[] { tags, history }, () => CloseMenu(true), focusFirst: false);
     }
     void PositionMenu()
     {
         var button = (RectTransform)more.transform;
-        menu.position = button.TransformPoint(new Vector3(button.rect.xMax,button.rect.yMin - 2*units));
+        bool shortScreen = Screen.safeArea.height / MobileMainNavigation.DisplayDensity < 330;
+        menu.position = button.TransformPoint(new Vector3(button.rect.xMax, button.rect.yMin + (shortScreen ? 10 : -2) * units));
     }
     void Choose(TaskTab tab)
     {
@@ -341,7 +366,10 @@ public sealed class PhoneTaskControls : MonoBehaviour
     {
         if(!backdrop || !backdrop.gameObject.activeSelf) return;
         backdrop.gameObject.SetActive(false);
-        if(restoreFocus && more.isActiveAndEnabled) more.Select();
+        if (restoreFocus && more.isActiveAndEnabled && UnityEngine.InputSystem.Keyboard.current is { } keyboard &&
+            (keyboard.escapeKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame ||
+             keyboard.spaceKey.wasPressedThisFrame))
+            more.Select();
     }
     void OnDisable(){ CloseMenu(false); }
 }

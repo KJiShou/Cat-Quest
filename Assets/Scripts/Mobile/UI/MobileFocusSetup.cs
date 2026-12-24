@@ -4,7 +4,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-// Hosts the real Focus controls while setup is displayed over the portrait home.
+// Hosts the real Focus controls while setup is displayed over the phone home.
 public sealed class MobileFocusSetup : MonoBehaviour
 {
     [SerializeField] internal RectTransform card, modes, timer, focusSlider, rest, tagPicker, rewards, notice, action;
@@ -17,11 +17,18 @@ public sealed class MobileFocusSetup : MonoBehaviour
     [SerializeField] private CanvasGroup options;
     private FocusPanelUI panel;
     private FocusStatisticsUI statistics;
+    private TutorialController tutorial;
+    private bool GuideActive => tutorial && (tutorial.panel.activeSelf || tutorial.helpPanel.activeSelf);
     private MobileMainNavigation navigation;
     private Canvas canvas;
     private Rect lastSafe, lastRootRect;
     private bool fitPending;
-    private float fullHeight;
+    private Vector2 originalSize;
+    private VerticalLayoutGroup columns;
+    private RectTransform timeColumn, actionColumn;
+    private Transform spacer;
+    private bool split;
+    private float lastHeight;
     private Selectable[] keyboardOrder;
 
     [System.Serializable]
@@ -50,7 +57,12 @@ public sealed class MobileFocusSetup : MonoBehaviour
         statistics = owner.GetComponentInChildren<FocusStatisticsUI>(true);
         navigation = mobile;
         canvas = rootCanvas;
-        fullHeight = card.rect.height;
+        tutorial = canvas.GetComponentInChildren<TutorialController>(true);
+        originalSize = card.rect.size;
+        timeColumn = (RectTransform)timer.parent;
+        actionColumn = (RectTransform)action.parent;
+        columns = timeColumn.parent.GetComponent<VerticalLayoutGroup>();
+        spacer = columns.transform.Find("Flexible Space");
         close.onClick.AddListener(Dismiss);
         backdrop.onClick.AddListener(Dismiss);
         tagEntry.onClick.AddListener(panel.ToggleQuests);
@@ -64,9 +76,12 @@ public sealed class MobileFocusSetup : MonoBehaviour
     {
         fitPending = true;
         transform.SetAsLastSibling();
+        // A tutorial can request Focus before its controls are mounted in LateUpdate.
+        // Keep its spotlight above the sheet and let it own keyboard input.
+        if (tutorial) tutorial.transform.SetAsLastSibling();
         gameObject.SetActive(true);
         UpdateLayout();
-        if (EventSystem.current) EventSystem.current.SetSelectedGameObject(close.gameObject);
+        if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
     }
 
     internal void SetTagListOpen(bool visible)
@@ -76,21 +91,22 @@ public sealed class MobileFocusSetup : MonoBehaviour
         if (visible) FitTagList();
         cardInput.interactable = cardInput.blocksRaycasts = !visible;
         if (!EventSystem.current) return;
-        var selection = visible ? panel.questList.GetComponentInChildren<Button>() : tagEntry;
-        EventSystem.current.SetSelectedGameObject(selection ? selection.gameObject : null);
+        EventSystem.current.SetSelectedGameObject(null);
     }
 
     private void FitTagList()
     {
         float contentHeight = (panel.questList.childCount + 1) * 70 + 24;
         panel.questPopup.sizeDelta = new Vector2(tagListSize.x, Mathf.Clamp(contentHeight, 166, tagListSize.y));
-        panel.questPopup.localScale = card.localScale;
+        float fit = Mathf.Min(card.localScale.x, card.localScale.x * card.rect.height / panel.questPopup.rect.height);
+        panel.questPopup.localScale = Vector3.one * fit;
         panel.questPopup.localPosition = card.localPosition;
     }
 
     internal void Dismiss()
     {
-        if (statistics && statistics.HandlingInput) return;
+        if (GuideActive || (statistics && statistics.HandlingInput)) return;
+        if (panel.questPopup.gameObject.activeSelf) { panel.CloseQuests(); return; }
         if (panel.Controller.OperationPending || panel.Controller.Phase == FocusPhase.Saving) return;
         navigation.CloseHomeFocusSetup();
     }
@@ -99,9 +115,17 @@ public sealed class MobileFocusSetup : MonoBehaviour
     {
         var keyboard = Keyboard.current;
         var events = EventSystem.current;
-        if (statistics && statistics.HandlingInput) return;
-        if (keyboard == null || !keyboard.tabKey.wasPressedThisFrame || !events ||
-            panel.questPopup.gameObject.activeSelf) return;
+        if (GuideActive || (statistics && statistics.HandlingInput)) return;
+        if (keyboard == null || !keyboard.tabKey.wasPressedThisFrame || !events) return;
+        if (panel.questPopup.gameObject.activeSelf)
+        {
+            var tags = panel.questList.GetComponentsInChildren<Button>();
+            if (tags.Length == 0) return;
+            int index = System.Array.FindIndex(tags, tag => tag.gameObject == events.currentSelectedGameObject);
+            int next = index < 0 ? 0 : (index + (keyboard.shiftKey.isPressed ? -1 : 1) + tags.Length) % tags.Length;
+            events.SetSelectedGameObject(tags[next].gameObject);
+            return;
+        }
 
         var current = events.currentSelectedGameObject;
         if (current && !current.transform.IsChildOf(transform)) return;
@@ -130,10 +154,30 @@ public sealed class MobileFocusSetup : MonoBehaviour
 
         var root = (RectTransform)transform;
         var safe = Screen.safeArea;
-        float height = fullHeight - (focusSlider.gameObject.activeSelf ? 0 : 66) -
+        bool wide = safe.width > safe.height;
+        float height = wide ? 492 : originalSize.y - (focusSlider.gameObject.activeSelf ? 0 : 66) -
             (rest.gameObject.activeSelf ? 0 : 96);
-        if (!fitPending && safe == lastSafe && root.rect == lastRootRect && Mathf.Approximately(card.rect.height, height)) return;
+        if (!fitPending && safe == lastSafe && root.rect == lastRootRect && Mathf.Approximately(lastHeight, height)) return;
+        lastHeight = height;
         card.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+        card.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, wide ? 870 : originalSize.x);
+        if (split != wide)
+        {
+            split = wide;
+            columns.enabled = !wide;
+            spacer.gameObject.SetActive(!wide);
+            if (wide)
+            {
+                timeColumn.anchorMin = Vector2.zero;
+                timeColumn.anchorMax = new Vector2(.5f, 1);
+                timeColumn.offsetMin = Vector2.zero;
+                timeColumn.offsetMax = Vector2.left * 12;
+                actionColumn.anchorMin = new Vector2(.5f, 0);
+                actionColumn.anchorMax = Vector2.one;
+                actionColumn.offsetMin = Vector2.right * 12;
+                actionColumn.offsetMax = Vector2.zero;
+            }
+        }
         fitPending = false;
         lastSafe = safe;
         lastRootRect = root.rect;

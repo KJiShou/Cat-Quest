@@ -410,7 +410,12 @@ public sealed partial class TutorialController : MonoBehaviour
             default: anchor = equipmentPage.TutorialSlots;
                 text = "Wear two or three pieces from the same Boss set to activate its bonuses. For more gear, open Shop in Cat Home. One chest draw costs one Boss Ticket. The information button shows the odds and duplicate rewards."; break;
         }
-        if (Phone) text = PhoneEquipmentHint(step);
+        if (Phone)
+        {
+            text = PhoneEquipmentHint(step);
+            if (equipmentPage.TryGetComponent<EquipmentPortraitLayout>(out var layout))
+                layout.ShowPanel(anchor == equipmentPage.TutorialSlots);
+        }
         Show("equipment-step-" + step, text, anchor, Phone && step == 6 ? "Done" : "Continue");
     }
     void ShowBoss()
@@ -460,7 +465,7 @@ public sealed partial class TutorialController : MonoBehaviour
         if(helpBackdrop) helpBackdrop.SetActive(true);
         helpPanel.transform.SetAsLastSibling();
         if (Phone) LayoutPhoneHelp();
-        if(helpKeyboard) helpKeyboard.Open(topics.Where(t => t.isActiveAndEnabled).Concat(new[]{helpClose}).ToArray(),CloseHelp);
+        if(helpKeyboard) helpKeyboard.Open(topics.Where(t => t.isActiveAndEnabled).Concat(new[]{helpClose}).ToArray(),CloseHelp, focusFirst: false);
     }
     bool tallHelp;
     void LayoutPhoneHelp()

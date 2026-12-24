@@ -21,9 +21,19 @@ public sealed class MobileFocusTrainingUI : MonoBehaviour
     private Vector2Int lastViewport;
     private FocusPanelUI panel;
     public bool IsEntering { get; private set; }
-    internal bool RevealingPage { get; private set; }
+    private Vector2 timerMin, timerMax, actionMin, actionMax, feedbackMin, feedbackMax;
 
-    internal void Open(FocusPanelUI owner, MobileHomeUI home, Func<bool> showTraining)
+    private void Awake()
+    {
+        timerMin = timer.anchorMin;
+        timerMax = timer.anchorMax;
+        actionMin = action.anchorMin;
+        actionMax = action.anchorMax;
+        feedbackMin = feedback.rectTransform.anchorMin;
+        feedbackMax = feedback.rectTransform.anchorMax;
+    }
+
+    internal void Open(FocusPanelUI owner, MobileHomeUI home, Action showTraining)
     {
         panel = owner;
         transform.SetAsLastSibling();
@@ -41,7 +51,7 @@ public sealed class MobileFocusTrainingUI : MonoBehaviour
         StartCoroutine(Enter(home, showTraining));
     }
 
-    private IEnumerator Enter(MobileHomeUI home, Func<bool> showTraining)
+    private IEnumerator Enter(MobileHomeUI home, Action showTraining)
     {
         // Give the newly activated forest camera a frame to fit the phone.
         yield return null;
@@ -59,17 +69,15 @@ public sealed class MobileFocusTrainingUI : MonoBehaviour
         EnableControls();
     }
 
-    private void Show(Func<bool> showTraining)
+    private void Show(Action showTraining)
     {
         presentation.SetActive(true);
-        RevealingPage = !showTraining();
-        if (RevealingPage) presentation.SetActive(false);
+        showTraining();
     }
 
     private void EnableControls()
     {
         IsEntering = false;
-        if (RevealingPage) { gameObject.SetActive(false); return; }
         controls.interactable = controls.blocksRaycasts = true;
         var button = panel.Controller.Phase switch
         {
@@ -139,13 +147,19 @@ public sealed class MobileFocusTrainingUI : MonoBehaviour
         lastSafe = safe;
         safeContent.anchorMin = new Vector2(safe.xMin / size.x, safe.yMin / size.y);
         safeContent.anchorMax = new Vector2(safe.xMax / size.x, safe.yMax / size.y);
+        bool wide = safe.width > safe.height;
+        timer.anchorMin = wide ? new Vector2(.37f, .80f) : timerMin;
+        timer.anchorMax = wide ? new Vector2(.63f, .96f) : timerMax;
+        action.anchorMin = wide ? new Vector2(.37f, .04f) : actionMin;
+        action.anchorMax = wide ? new Vector2(.63f, .19f) : actionMax;
+        feedback.rectTransform.anchorMin = wide ? new Vector2(.1f, .2f) : feedbackMin;
+        feedback.rectTransform.anchorMax = wide ? new Vector2(.9f, .31f) : feedbackMax;
     }
 
     private void OnDisable()
     {
         StopAllCoroutines();
         IsEntering = false;
-        RevealingPage = false;
         cover.gameObject.SetActive(false);
         reveal.gameObject.SetActive(false);
     }

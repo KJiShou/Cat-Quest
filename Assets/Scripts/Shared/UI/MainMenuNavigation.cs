@@ -73,8 +73,6 @@ public sealed class MainMenuNavigation : MonoBehaviour
             pages[(int)CurrentPage].TryGetComponent<FocusPanelUI>(out var focus))
             focus.CloseMobilePresentation();
         if (service != null) _ = service.RefreshDateAsync();
-        if (page == MainMenuPage.Boss && CurrentPage != page && MobileMainNavigation.UseAdaptiveLayout)
-            bossOrigin = CurrentPage;
         CurrentPage=page;
         for(int i=0;i<pages.Length;i++) {
             pages[i].SetActive(i==index);
@@ -93,10 +91,9 @@ public sealed class MainMenuNavigation : MonoBehaviour
         fishCoins.text=service.FishCoins.ToString(); tickets.text=service.Tickets.ToString();
         if(addBossTicket) addBossTicket.interactable=service.IsReady;
     }
-    MainMenuPage bossOrigin;
     internal void LeaveMobileBoss()
     {
-        if (!ShowPage(bossOrigin)) ShowPage(MainMenuPage.Dashboard);
+        ShowPage(MainMenuPage.Dashboard);
     }
 
     internal void OpenBossTickets(Button source) => ticketExchange.Open(service, source);
