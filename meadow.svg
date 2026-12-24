@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 320" preserveAspectRatio="none">
+<defs>
+<g id="bush" stroke="#409979" stroke-width="5" fill="#69d591"><path d="M0 166Q-22 40 62 92Q75-18 146 59Q247 4 214 150Z"/><path d="M100 68l-6 13m70-5 12-8M35 116l3 10" stroke="#b7f88d" stroke-width="10" stroke-linecap="round"/></g>
+<g id="flower"><path d="M0 0v34" stroke="#56ac5b" stroke-width="6"/><path fill="#fffdf1" d="M-10-10C-7-32 11-28 10-10C31-14 29 7 12 7Q18 31 0 16Q-20 29-13 8C-33 7-27-13-10-10"/><circle r="8" fill="#ffb627"/></g>
+</defs>
+<path fill="#88dfbf" d="M0 64Q90-48 256 113T674 152Q799 1 950 124Q1084 184 1263 60Q1360-6 1440 38V320H0"/>
+<use href="#bush" x="-64" y="13"/><use href="#bush" x="128" y="82"/><use href="#bush" x="682" y="70"/><use href="#bush" x="1170" y="54"/><use href="#bush" x="1320"/>
+<path fill="#bbeb68" stroke="#579e5a" stroke-width="5" d="M-10 112Q258 161 508 164T984 115Q1234 72 1450 119V340H-10Z"/>
+<path fill="#9cdb57" d="M0 168Q300 248 852 191T1440 185V320H0"/>
+<use href="#flower" x="130" y="148"/><use href="#flower" x="183" y="179"/><use href="#flower" x="739" y="158"/><use href="#flower" x="1280" y="134"/><use href="#flower" x="1350" y="162"/>
+<path stroke="#78bf44" stroke-width="7" stroke-linecap="round" fill="none" d="M53 190l8 9 5-16m251 20 9 10 5-11m211-13 8 10 9-13m351 12 8 11 8-10m277-29 8 10 9-13"/>
+<path fill="#fff6df" d="M0 228Q370 281 765 235T1440 217V320H0"/>
+</svg>

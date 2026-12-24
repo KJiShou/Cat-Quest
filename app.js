@@ -38,3 +38,13 @@ updateDownloads().catch(error => {
   document.querySelector('#version span').hidden = true;
   console.warn('Using bundled download links',error);
 });
+const pet = document.querySelector('[data-pet]');
+pet.addEventListener('click', () => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    pet.classList.toggle('loved');
+    return;
+  }
+  pet.classList.remove('hop');
+  void pet.offsetWidth;
+  pet.classList.add('hop');
+});
