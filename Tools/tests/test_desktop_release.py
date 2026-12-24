@@ -151,6 +151,18 @@ class DesktopRelease(unittest.TestCase):
             self.r.upload(p)
         self.r.verify()
 
+    def test_finish_build_generates_file_metadata_before_validating_feeds(self):
+        for platform in tool.PLATFORMS:
+            with self.subTest(platform=platform):
+                folder = self.r.folder / platform / "assets"
+                path = folder / tool.record_name(platform)
+                expected = json.loads(path.read_bytes())
+                record = dict(expected)
+                del record["files"]
+                path.unlink()
+                self.r.finish_build(platform, folder, record)
+                self.assertEqual(json.loads(path.read_bytes()), expected)
+
     def test_mac_feed_must_match_archive(self):
         self.both()
         name = tool.sparkle.FEED

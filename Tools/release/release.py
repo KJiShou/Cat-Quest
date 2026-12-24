@@ -231,11 +231,15 @@ class Release:
             record["notarization"], record["bundle_id"] = macos.package(work, package, second, self.version, public_key)
             sparkle.sign_feed(package, self.version, record["bundle_id"], notes, local_file(package))
             require(sparkle.public_key() == public_key, "Sparkle key changed during packaging")
-            self.validate_feed((output / sparkle.FEED).read_bytes(), record)
+        self.finish_build(platform, output, record)
+
+    def finish_build(self, platform, output, record):
         record["files"] = {n: local_file(output / n) for n in self.files[platform]}
         self.validate_record(platform, record, record["files"])
         if platform == "win":
-            self.validate_manifest(second.read_bytes(), record["files"])
+            self.validate_manifest((output / MANIFEST).read_bytes(), record["files"])
+        else:
+            self.validate_feed((output / sparkle.FEED).read_bytes(), record)
         (output / record_name(platform)).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         print("Ready for upload:", output)
 
