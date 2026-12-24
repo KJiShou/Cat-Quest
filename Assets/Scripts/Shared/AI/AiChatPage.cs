@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 public sealed class AiChatPage : MonoBehaviour
 {
@@ -33,6 +35,8 @@ public sealed class AiChatPage : MonoBehaviour
     bool backfilling;
     int nextMessage;
     bool requestedModels;
+    Keyboard imeKeyboard;
+    bool composing;
     void Awake()
     {
         var canvas = GetComponentInParent<Canvas>().rootCanvas.transform;
@@ -44,7 +48,11 @@ public sealed class AiChatPage : MonoBehaviour
             CloseDraft();
             session.Regenerate();
         });
-        clear.onClick.AddListener(() => { clearDialog.SetActive(true); Focus(cancelClear.gameObject); });
+        clear.onClick.AddListener(() => {
+            clearDialog.SetActive(true);
+            MobilePopupLayout.Apply(clearDialog.transform.Find("Dialog") as RectTransform);
+            Focus(cancelClear.gameObject);
+        });
         cancelClear.onClick.AddListener(() => clearDialog.SetActive(false));
         confirmClear.onClick.AddListener(() => { CloseDraft(); session?.Clear(); clearDialog.SetActive(false); });
         today.onClick.AddListener(() => SendText("What tasks do I have today?"));
@@ -65,14 +73,44 @@ public sealed class AiChatPage : MonoBehaviour
         });
         cancelDraft.onClick.AddListener(CloseDraft);
         editor.transform.Find("Header/Close").GetComponent<Button>().onClick.AddListener(CloseDraft);
-        input.onSubmit.AddListener(_ => { if (string.IsNullOrEmpty(Input.compositionString)) Send(); });
+        input.onSelect.AddListener(_ => ListenToIme(Keyboard.current));
+        input.onDeselect.AddListener(_ => ListenToIme(null));
+        input.onSubmit.AddListener(_ => { if (!composing) Send(); });
         input.lineType = TMP_InputField.LineType.MultiLineSubmit;
         input.characterLimit = 2000;
         input.onValueChanged.AddListener(_ => RefreshSendAvailability());
+        float units = MobileDesignTokens.Units(transform);
+        if (units > 0)
+        {
+            if (messageTemplate && messageTemplate.text)
+                messageTemplate.text.fontSize = Mathf.Max(messageTemplate.text.fontSize, MobileDesignTokens.FontBody * units);
+            if (draftTemplate && draftTemplate.summary)
+                draftTemplate.summary.fontSize = Mathf.Max(draftTemplate.summary.fontSize, MobileDesignTokens.FontBody * units);
+            if (input.textComponent)
+                input.textComponent.fontSize = Mathf.Max(input.textComponent.fontSize, MobileDesignTokens.FontBody * units);
+            if (input.placeholder is TMP_Text ph)
+                ph.fontSize = Mathf.Max(ph.fontSize, MobileDesignTokens.FontBody * units);
+            var inputLe = input.GetComponent<LayoutElement>();
+            if (inputLe) inputLe.minHeight = Mathf.Max(inputLe.minHeight, MobileDesignTokens.ListRowHeight * units);
+            if (send && send.TryGetComponent<LayoutElement>(out var sendLe))
+            {
+                sendLe.minWidth = Mathf.Max(sendLe.minWidth, MobileDesignTokens.MinTouchTarget * units);
+                sendLe.minHeight = Mathf.Max(sendLe.minHeight, MobileDesignTokens.ListRowHeight * units);
+            }
+        }
     }
     void OnEnable() { client = ChatGptClient.EnsureInstance(); client.Changed += Refresh; Refresh(); }
+    void ListenToIme(Keyboard keyboard)
+    {
+        if (imeKeyboard != null) imeKeyboard.onIMECompositionChange -= OnComposition;
+        imeKeyboard = keyboard;
+        composing = false;
+        if (imeKeyboard != null) imeKeyboard.onIMECompositionChange += OnComposition;
+    }
+    void OnComposition(IMECompositionString value) => composing = value.Count > 0;
     void OnDisable()
     {
+        ListenToIme(null);
         if (client) client.Changed -= Refresh;
         if (session != null) session.Changed -= Refresh;
         session = null; CloseDraft(); clearDialog.SetActive(false);
@@ -251,6 +289,7 @@ public sealed class AiChatPage : MonoBehaviour
     }
     void LateUpdate()
     {
+        LayoutMobileEditor();
         if (session == null || !backfilling && session.PreviewText == renderedPreview) return;
         bool followBottom = AtBottom();
         bool changed = backfilling;
@@ -275,11 +314,13 @@ public sealed class AiChatPage : MonoBehaviour
     static void Focus(GameObject target) { if(UnityEngine.EventSystems.EventSystem.current) UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(target); }
     void Update()
     {
-        if(!Input.GetKeyDown(KeyCode.Tab) && !Input.GetKeyDown(KeyCode.Escape)) return;
+        if(!UiInput.TabPressed && !UiInput.BackPressed) return;
         if(FindFirstObjectByType<SettingsPanelUI>()) return;
-        if(Input.GetKeyDown(KeyCode.Escape)) {
+        if(UiInput.BackPressed) {
             if(clearDialog.activeSelf) { clearDialog.SetActive(false); Focus(clear.gameObject); }
             else if(editorOverlay.activeSelf) {
+                if (MobileMainNavigation.UseAdaptiveLayout
+                    && (TouchScreenKeyboard.visible || editor.DismissMobileSelection())) return;
                 if(editor.datePicker.overlay.activeSelf) editor.datePicker.overlay.SetActive(false);
                 else if(editor.timePicker.overlay.activeSelf) editor.timePicker.overlay.SetActive(false);
                 else { CloseDraft(); Focus(input.gameObject); }
@@ -290,9 +331,22 @@ public sealed class AiChatPage : MonoBehaviour
         var controls=root.GetComponentsInChildren<Selectable>().Where(s=>s.IsInteractable()).ToArray();
         if(controls.Length==0 || !UnityEngine.EventSystems.EventSystem.current)return;
         int current=Array.FindIndex(controls,s=>s.gameObject==UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject);
-        int direction=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)?-1:1;
+        int direction=UiInput.ShiftHeld?-1:1;
         Focus(controls[(current+direction+controls.Length)%controls.Length].gameObject);
     }
+    private void LayoutMobileEditor()
+    {
+        if (!MobileMainNavigation.UseAdaptiveLayout || !editorOverlay.activeSelf || Screen.width < 1 || Screen.height < 1) return;
+        var safe = Screen.safeArea;
+        if (TouchScreenKeyboard.visible)
+            safe.yMin = Mathf.Min(safe.yMax, Mathf.Max(safe.yMin, TouchScreenKeyboard.area.yMax));
+        var form = (RectTransform)editor.transform;
+        var min = new Vector2(safe.xMin / Screen.width, safe.yMin / Screen.height);
+        var max = new Vector2(safe.xMax / Screen.width, safe.yMax / Screen.height);
+        if (form.anchorMin != min) form.anchorMin = min;
+        if (form.anchorMax != max) form.anchorMax = max;
+    }
+
     void OnDestroy() { if(editorOverlay) Destroy(editorOverlay); }
     void CloseDraft()
     {

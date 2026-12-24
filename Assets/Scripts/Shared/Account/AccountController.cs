@@ -82,6 +82,8 @@ public sealed partial class AccountController : MonoBehaviour
         {
             service = GameDataManager.EnsureInstance().Service;
             if (service == null) return; // Companion is a control client, not an account/storage owner.
+            if (MobileMainNavigation.UseAdaptiveLayout)
+                status = service.CloudEnabled ? "Sign in to resume sync on this device." : "Sync stays off until you turn it on here.";
             if (!configuration) configuration = Resources.Load<AccountConnectionConfig>("AccountConnectionConfig");
             service.RecordsChanged += OnLocalChanged;
             service.CloudTransport=this;

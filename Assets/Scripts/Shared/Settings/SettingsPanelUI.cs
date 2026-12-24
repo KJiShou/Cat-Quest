@@ -48,10 +48,11 @@ public sealed class SettingsPanelUI : MonoBehaviour
     GameObject returnFocus;
     string editingTagId, deletingTagId, selectedColor = TagColors.DefaultHex;
     [NonSerialized] bool initialized, subscribed;
-    bool refreshing, nameDirty;
+    bool refreshing, nameDirty, savingLocalName;
     float lastSoundVolume = 1f, lastMusicVolume = 1f;
     bool closeAiToOpener;
     bool closeAccountToOpener;
+    bool closeCloudToOpener;
     LeaderboardKind selectedRanking;
     GameObject lastSelection;
     readonly List<SettingsTagRow> rows = new List<SettingsTagRow>();
@@ -63,6 +64,8 @@ public sealed class SettingsPanelUI : MonoBehaviour
     {
         if (initialized) return;
         initialized = true;
+        if (MobileMainNavigation.UseAdaptiveLayout && !GetComponent<SettingsPortraitLayout>())
+            gameObject.AddComponent<SettingsPortraitLayout>();
         service = GameDataManager.EnsureInstance().Service;
         account = AccountController.EnsureInstance();
         if (AppPlatform.CloudSupported && !DemoProfile.IsActive) cloud = new CloudSettings(this,account,service);
@@ -119,8 +122,13 @@ public sealed class SettingsPanelUI : MonoBehaviour
             });
         }
         tagName.onValueChanged.AddListener(_ => UpdateTagPreview());
-        playerName.onValueChanged.AddListener(_ => { if (!refreshing) nameDirty = true; });
+        playerName.onValueChanged.AddListener(_ => {
+            if (refreshing) return;
+            nameDirty = true;
+            if (MobileMainNavigation.UseAdaptiveLayout && !savingLocalName) accountStatus.text = "";
+        });
         savePlayerName.onClick.AddListener(() => {
+            if (MobileMainNavigation.UseAdaptiveLayout) { SaveLocalName(); return; }
             string draft = playerName.text;
             account.SetPlayerName(draft);
             nameDirty = account.State.playerName != draft.Trim();
@@ -154,7 +162,7 @@ public sealed class SettingsPanelUI : MonoBehaviour
     }
     public void Open(GameObject opener)
     {
-        Initialize(); returnFocus = opener; closeAiToOpener = false; closeAccountToOpener = false;
+        Initialize(); returnFocus = opener; closeAiToOpener = false; closeAccountToOpener = false; closeCloudToOpener = false;
         gameObject.SetActive(true); transform.SetAsLastSibling();
         RefreshSettings(); Show(settingsPage, "Settings", AppPlatform.WindowsDesktop ? notifications.gameObject : sound.gameObject);
     }
@@ -163,7 +171,7 @@ public sealed class SettingsPanelUI : MonoBehaviour
         account.CancelSignIn();
         soundCommit.Flush(); musicCommit.Flush();
         gameObject.SetActive(false);
-        if (returnFocus && EventSystem.current) EventSystem.current.SetSelectedGameObject(returnFocus);
+        if (returnFocus && returnFocus.activeInHierarchy && EventSystem.current) EventSystem.current.SetSelectedGameObject(returnFocus);
     }
     void Update()
     {
@@ -181,15 +189,15 @@ public sealed class SettingsPanelUI : MonoBehaviour
         }
         if (TryGetComponent<AppUpdatePanel>(out var updates) && updates.OwnsInput) return;
         if(TutorialOwnsInput) return;
-        if (Input.GetKeyDown(KeyCode.Escape)) { Back(); return; }
+        if (UiInput.BackPressed) { Back(); return; }
         // Keep keyboard focus within the visible modal, including after dynamic rows refresh.
-        if (Input.GetKeyDown(KeyCode.Tab) && EventSystem.current)
+        if (UiInput.TabPressed && EventSystem.current)
         {
             var page = ActivePage();
             var controls = Controls(page);
             if (controls.Length == 0) return;
             int current = Array.FindIndex(controls, s => s.gameObject == EventSystem.current.currentSelectedGameObject);
-            int direction = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? -1 : 1;
+            int direction = UiInput.ShiftHeld ? -1 : 1;
             int index = (current + direction + controls.Length) % controls.Length;
             EventSystem.current.SetSelectedGameObject(controls[index].gameObject);
         }
@@ -235,6 +243,12 @@ public sealed class SettingsPanelUI : MonoBehaviour
         soundCommit.Flush(); musicCommit.Flush();
         foreach (var item in new[] { settingsPage, tagsPage, tagEditorPage, accountPage, confirmPage }) item.SetActive(item == page);
         if (aiPage) aiPage.SetActive(aiPage == page);
+        var card = page.transform.Find("Popup") as RectTransform;
+        if (view == "Settings" && TryGetComponent<SettingsPortraitLayout>(out var mobile))
+            mobile.Prepare(card);
+        else if (MobileMainNavigation.UseAdaptiveLayout && view is "Tags" or "TagEditor" or "Confirm" or "Account")
+            SettingsPortraitLayout.PrepareSubpage(card, view);
+        else if (view != "Cloud") MobilePopupLayout.Apply(card);
         CurrentView = view;
         BindNavigation(page);
         if (EventSystem.current) EventSystem.current.SetSelectedGameObject(focus);
@@ -304,7 +318,12 @@ public sealed class SettingsPanelUI : MonoBehaviour
         for (int i = 0; i < defaultTaskTabs.Length; i++)
         {
             bool selected = i == (int)selectedTaskTab;
-            ((Image)defaultTaskTabs[i].targetGraphic).sprite = selected ? rankingSelected : rankingNormal;
+            if (i == 1 && MobileMainNavigation.UseAdaptiveLayout)
+                defaultTaskTabs[i].GetComponentInChildren<TMP_Text>().text = "Daily";
+            if (MobileMainNavigation.UseAdaptiveLayout)
+                MobileTheme.Pill(defaultTaskTabs[i].image, 56 * MobileDesignTokens.Units(defaultTaskTabs[i].transform),
+                    selected ? MobileTheme.Navy : MobileTheme.Mist);
+            else ((Image)defaultTaskTabs[i].targetGraphic).sprite = selected ? rankingSelected : rankingNormal;
             defaultTaskTabs[i].GetComponentInChildren<TMP_Text>().color = selected ? Color.white : settingsInk;
         }
     }
@@ -401,6 +420,7 @@ public sealed class SettingsPanelUI : MonoBehaviour
     }
     void RefreshSettings(bool clearStatus = true)
     {
+        if (MobileMainNavigation.UseAdaptiveLayout) RefreshAccount();
         var saved = service.Settings;
         selectedTaskTab = saved.DefaultTaskTab;
         RefreshTaskTabSelection();
@@ -429,7 +449,7 @@ public sealed class SettingsPanelUI : MonoBehaviour
         }
         if (clearStatus) settingsStatus.text = AppPlatform.Browser
             ? "This is a session-only experience. Install the Windows application to keep your progress."
-            : AppPlatform.WindowsDesktop ? "" : "Notifications and manual backup files are available on Windows.";
+            : AppPlatform.WindowsDesktop || MobileMainNavigation.UseAdaptiveLayout ? "" : "Notifications and manual backup files are available on Windows.";
     }
     void OnDataChanged() { if (tagsPage.activeSelf) RefreshTags(); }
     public void OpenTags() { RefreshTags(); Show(tagsPage, "Tags", addTag.gameObject); }
@@ -447,11 +467,13 @@ public sealed class SettingsPanelUI : MonoBehaviour
         {
             var row = Instantiate(tagRowTemplate, tagList); row.gameObject.SetActive(true);
             row.name = "Tag_" + tag.id;
-            TaskUIBuilder.LayoutTag(row.chip, tag.name, 22, 42);
+            if (MobileMainNavigation.UseAdaptiveLayout) TaskUIBuilder.LayoutTag(row.chip, tag.name, 37, 72);
+            else TaskUIBuilder.LayoutTag(row.chip, tag.name, 22, 42);
             FitChip(row.chip, 380);
             TagColors.Apply(row.chip, tag.colorHex, tagTintSprite);
             int count = snapshot.tasks.Count(t => t.tagIds.Contains(tag.id));
             row.count.text = count + (count == 1 ? " task" : " tasks");
+            if (MobileMainNavigation.UseAdaptiveLayout) SettingsPortraitLayout.FitTagRow(row);
             string id = tag.id;
             row.edit.onClick.AddListener(() => EditTag(id));
             row.delete.onClick.AddListener(() => ConfirmTagDelete(id));
@@ -478,7 +500,9 @@ public sealed class SettingsPanelUI : MonoBehaviour
     }
     void UpdateTagPreview()
     {
-        TaskUIBuilder.LayoutTag(tagPreview, string.IsNullOrWhiteSpace(tagName.text) ? "Tag preview" : tagName.text.Trim(), 24, 48);
+        string preview = string.IsNullOrWhiteSpace(tagName.text) ? "Tag preview" : tagName.text.Trim();
+        if (MobileMainNavigation.UseAdaptiveLayout) TaskUIBuilder.LayoutTag(tagPreview, preview, 38, 68);
+        else TaskUIBuilder.LayoutTag(tagPreview, preview, 24, 48);
         FitChip(tagPreview, 700);
         TagColors.Apply(tagPreview, selectedColor, tagTintSprite);
         for (int i = 0; i < colorSelected.Length; i++) colorSelected[i].SetActive(TagColors.Palette[i] == selectedColor);
@@ -519,13 +543,77 @@ public sealed class SettingsPanelUI : MonoBehaviour
     }
     public void OpenAccount()
     {
+        if (MobileMainNavigation.UseAdaptiveLayout)
+        {
+            accountStatus.text = "";
+            playerName.SetTextWithoutNotify(service.PlayerName ?? "");
+        }
         nameDirty = false; RefreshAccount(); Show(accountPage, "Account", playerName.gameObject);
     }
     internal void ShowCloud(GameObject page,GameObject focus) => Show(page,"Cloud",focus);
+    internal void OpenTaskReview(GameObject opener, string taskId)
+    {
+        Open(opener);
+        closeCloudToOpener = true;
+        cloud?.OpenTaskReview(taskId);
+    }
+    internal void ReturnFromCloud(GameObject entry)
+    {
+        if (closeCloudToOpener) { Close(); return; }
+        if (!MobileMainNavigation.UseAdaptiveLayout) { OpenAccount(); return; }
+        RefreshSettings();
+        Show(settingsPage, "Settings", entry);
+    }
     internal void CloudNavigation(GameObject page,GameObject focus)
     {
         BindNavigation(page);
         if(EventSystem.current) EventSystem.current.SetSelectedGameObject(focus);
+    }
+
+    async void SaveLocalName()
+    {
+        if (savingLocalName) return;
+        string value = playerName.text.Trim();
+        accountStatus.color = MobileTheme.DangerInk;
+        if (!AccountAggregate.ValidName(value))
+        {
+            accountStatus.text = value.Length == 0
+                ? "Enter a name to save."
+                : "Remove angle brackets and line breaks.";
+            return;
+        }
+
+        savingLocalName = true;
+        playerName.interactable = savePlayerName.interactable = false;
+        accountStatus.color = MobileTheme.Navy;
+        accountStatus.text = "Saving...";
+        try
+        {
+            var result = await service.RenamePlayerAsync(value);
+            if (!this || !accountPage.activeInHierarchy) return;
+            if (result.Succeeded)
+            {
+                playerName.SetTextWithoutNotify(service.PlayerName);
+                accountStatus.text = "Name saved";
+            }
+            else
+            {
+                accountStatus.color = MobileTheme.DangerInk;
+                accountStatus.text = result.Message;
+            }
+        }
+        catch (Exception error)
+        {
+            if (!this) return;
+            Debug.LogException(error, this);
+            accountStatus.color = MobileTheme.DangerInk;
+            accountStatus.text = "Couldn't save your name. Please try again.";
+        }
+        finally
+        {
+            savingLocalName = false;
+            if (this) playerName.interactable = savePlayerName.interactable = true;
+        }
     }
     public void OpenAccountFromPage(GameObject opener)
     {
@@ -555,6 +643,19 @@ public sealed class SettingsPanelUI : MonoBehaviour
     void RefreshAccount()
     {
         if (!account) return;
+        if (MobileMainNavigation.UseAdaptiveLayout)
+        {
+            // Phone settings keep the name editor separate from account access.
+            googleSignIn.gameObject.SetActive(false);
+            signOut.gameObject.SetActive(cloud != null && account.State.signedIn);
+            signOut.interactable = !account.State.busy;
+            cloud?.UpdateEntry();
+            upload.gameObject.SetActive(false);
+            comparison.gameObject.SetActive(false);
+            retryUpload.gameObject.SetActive(false);
+            replaceStatistics.gameObject.SetActive(false);
+            return;
+        }
         var state = account.State;
         refreshing = true;
         if (!nameDirty && !playerName.isFocused) playerName.SetTextWithoutNotify(state.playerName ?? "");

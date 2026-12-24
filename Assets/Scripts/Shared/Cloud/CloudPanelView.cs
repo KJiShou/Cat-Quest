@@ -17,7 +17,7 @@ public sealed class CloudPanelView
     readonly RectTransform popup, accountPopup;
     readonly SettingsPanelUI source;
     readonly TMP_Text title;
-    bool tall;
+    bool tall, compactSignIn;
     Vector2 lastSize;
     public CloudPanelView(SettingsPanelUI source,Action open,Action back)
     {
@@ -37,7 +37,14 @@ public sealed class CloudPanelView
 
         accountPopup.Find("Privacy").GetComponent<TMP_Text>().text=
             "The leaderboard shares your name, totals and equipped gear.\nTasks and history stay private, even with cloud sync on.";
-        Entry=CloneButton(source.savePlayerName,accountPopup,"CloudSync",166,197,300);
+        if (MobileMainNavigation.UseAdaptiveLayout)
+        {
+            var settings=source.settingsPage.transform.Find("Popup");
+            Entry=Object.Instantiate(source.accountButton,settings,false);
+            Entry.name="CloudSync";
+            source.signOut.transform.SetParent(settings,false);
+        }
+        else Entry=CloneButton(source.savePlayerName,accountPopup,"CloudSync",166,197,300);
         SetButton(Entry,"Cloud sync",open);
         Heading=Text(source,"Heading",0,258,960,58,40);
         Detail=Text(source,"Detail",0,167,932,112,28);
@@ -114,8 +121,34 @@ public sealed class CloudPanelView
         button.interactable=true;
         Bind(button,action);
     }
-    public void Begin(string pageTitle,string heading,string detail,string hint="",string status="")
+    public void SignIn(string status, Action signIn)
     {
+        if (MobileMainNavigation.UseAdaptiveLayout)
+            Begin("Cloud sync","Connect your devices",
+                "Use the same Google account on your phone and computer.",
+                "One Developer Code unlocks sync for the whole account.",status,true);
+        else
+            Begin("Cloud sync","Sign in to continue","Keep your quests and progress together on Windows, macOS, Android and iOS.",
+                "Your private save is separate from the leaderboard.",status);
+        Buttons("Sign in with Google",signIn);
+    }
+    public void WrongAccount(Action back)
+    {
+        bool phone=MobileMainNavigation.UseAdaptiveLayout;
+        Begin("Cloud sync","Different Google account",
+            phone ? "Sign out in Settings, then sign in with the Google account linked to this save."
+                  : "Sign in with the account linked to this save.",
+            phone ? "Your tasks and progress stay on this device." : "",phoneSignIn:phone);
+        Buttons(phone ? "Back to settings" : "Back to account",back);
+    }
+    public void Begin(string pageTitle,string heading,string detail,string hint="",string status="",bool phoneSignIn=false)
+    {
+        if (compactSignIn != phoneSignIn)
+        {
+            compactSignIn=phoneSignIn;
+            lastSize=Vector2.zero;
+            Fit();
+        }
         title.text=pageTitle;
         Heading.text=heading; Detail.text=detail; Hint.text=hint; Status.text=status;
         Left.text=Right.text=SwitchLabel.text="";
@@ -156,14 +189,20 @@ public sealed class CloudPanelView
     {
         bool three=Tertiary.gameObject.activeSelf;
         bool two=Secondary.gameObject.activeSelf;
-        if(tall) {
-            SetRect(Primary.transform,0,three?-390:two?-495:-605,930,122);
-            SetRect(Secondary.transform,0,three?-540:-645,930,122);
-            SetRect(Tertiary.transform,0,-690,930,122);
+        if (compactSignIn)
+        {
+            SetRect(Primary.transform,0,tall?-391:-241,tall?930:640,tall?146:104);
+        }
+        else if(tall) {
+            int height=MobileMainNavigation.UseAdaptiveLayout?134:122;
+            SetRect(Primary.transform,0,three?-390:two?-495:-605,930,height);
+            SetRect(Secondary.transform,0,three?-540:-645,930,height);
+            SetRect(Tertiary.transform,0,-690,930,height);
         } else {
-            SetRect(Primary.transform,three?320:two?211:0,-327,three?300:376,82);
-            SetRect(Secondary.transform,three?-320:-211,-327,three?300:376,82);
-            SetRect(Tertiary.transform,0,-327,300,82);
+            int height=MobileMainNavigation.UseAdaptiveLayout?100:82;
+            SetRect(Primary.transform,three?320:two?211:0,-327,three?300:376,height);
+            SetRect(Secondary.transform,three?-320:-211,-327,three?300:376,height);
+            SetRect(Tertiary.transform,0,-327,300,height);
         }
     }
     public void ReplacementWarning(int pending,string titles)
@@ -182,7 +221,7 @@ public sealed class CloudPanelView
     public void UpdateEntry(bool attention)
     {
         Entry.GetComponentInChildren<TMP_Text>(true).text=attention?"Review sync":"Cloud sync";
-        ArrangeEntry();
+        if (!MobileMainNavigation.UseAdaptiveLayout) ArrangeEntry();
     }
     void ArrangeEntry()
     {
@@ -242,10 +281,23 @@ public sealed class CloudPanelView
         lastSize=area;
         tall=area.y>area.x;
         float scale=Mathf.Min(1,area.x/1180f,area.y/(tall ? 1770f : 965f));
-        popup.localScale=accountPopup.localScale=Vector3.one*scale;
-        popup.sizeDelta=new Vector2(1120,tall?1620:820);
-        ArrangeAccount();
-        if(tall) {
+        int height=compactSignIn ? (tall?1040:674) : (tall?1620:820);
+        popup.sizeDelta=new Vector2(1120,height);
+        bool mobile=MobileMainNavigation.UseAdaptiveLayout;
+        if (!mobile)
+        {
+            popup.localScale=accountPopup.localScale=Vector3.one*scale;
+            ArrangeAccount();
+        }
+        else if (!Application.isPlaying) popup.localScale=Vector3.one*scale;
+        if (compactSignIn)
+        {
+            Label(Heading,0,tall?300:164,990,tall?96:66,tall?56:42);
+            Label(Detail,0,tall?135:59,960,tall?202:110,tall?46:36);
+            Label(Hint,0,tall?-58:-43,960,tall?138:84,tall?42:32);
+            Label(Status,0,tall?-222:-143,960,tall?138:86,tall?38:32);
+        }
+        else if(tall) {
             Label(Heading,0,619,990,114,54);
             Label(Detail,0,433,980,200,39);
             Label(Left,-245,145,472,315,36);
@@ -265,9 +317,15 @@ public sealed class CloudPanelView
             SetRect(Switch.transform,-375,50,96,48);
             Label(SwitchLabel,104,50,760,66,31);
         }
-        foreach (var b in new[] {Primary,Secondary,Tertiary,Entry})
+        foreach (var b in new[] {Primary,Secondary,Tertiary})
             b.GetComponentInChildren<TMP_Text>(true).fontSizeMax=tall?41:30;
+        if (!mobile) Entry.GetComponentInChildren<TMP_Text>(true).fontSizeMax=tall?41:30;
         ArrangeButtons();
         ArrangeField(Field.lineType!=TMP_InputField.LineType.SingleLine);
+        if (mobile)
+        {
+            SettingsPortraitLayout.PrepareCloud(popup,this,tall);
+            if (Application.isPlaying) MobilePopupLayout.Apply(popup,preferredWidth:tall?440:compactSignIn?490:620);
+        }
     }
 }

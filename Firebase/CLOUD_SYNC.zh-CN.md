@@ -2,7 +2,7 @@
 
 [English](CLOUD_SYNC.md) | [简体中文](CLOUD_SYNC.zh-CN.md) · [Google 账号与排行榜配置](SETUP.zh-CN.md)
 
-在 **Settings → Account → Cloud sync** 登录 Google，兑换一个一次性 Developer Code。兑换资格跟随 Firebase UID。另一台设备用同一 Google 账号登录后即可打开自己的开关。每台设备默认关闭。这个版本没有 RM10 收款、订阅或购买入口。
+手机打开 **Settings → Cloud sync**，电脑打开 **Settings → Account → Cloud sync**。登录 Google，兑换一个一次性 Developer Code。兑换资格跟随 Firebase UID。另一台设备用同一 Google 账号登录后即可打开自己的开关。每台设备默认关闭。这个版本没有 RM10 收款、订阅或购买入口。
 
 ## 玩家会看到什么
 
@@ -11,7 +11,8 @@
 - 如果另一台设备在本机离线时更换了主存档，请在 **Review saves** 检查新旧进度。取消会保留本机状态。确认切换时可导入未完成的任务，旧存档的待结算奖励不会计入新存档。如果还有待上传操作或未解决的冲突，切换前会额外保留包含原始队列和账号标识的本机恢复副本 `CloudBackups/unsynced-*.sqlite3`。此副本仅供本机排查，请勿分享或作为便携存档导入。
 - 同步包含任务、子任务、标签、重复规则、完成与撤销记录、奖励日、专注、角色进度、鱼币、票券、装备、宝箱、战斗、教学与邮件状态。设备偏好、凭据、通知、排行榜授权留在本机。开启私人同步不会开启排行榜。
 - 在同步开启期间，断网仍可管理和完成任务、记录专注。未确认操作和任务变更在同一笔 SQLite 事务中保存。联网重试保留操作 ID。奖励按实际完成或结束时间和当时的账号时区结算。购物、兑换、领取、升级和战斗等需要联网。关闭前要先完成进行中的专注或战斗，并同步、解决待处理更改。
-- 不同字段自动合并，子任务按 ID 匹配。无法自动决定的编辑进入 **Review edits**，可保留版本或逐项合并。删除与完成同时发生时，任务保持删除，历史与奖励只保留一份。其他任务可以继续同步。
+- 不同字段自动合并，子任务按 ID 匹配。若两端改了同一字段，可保留其中一版或逐项合并。手机上点任务详情里的 **Review conflicting edits** 可以直接查看这条任务的两个版本。也可以在 **Settings → Review sync → Review edits** 查看所有冲突，包括已删除的任务。其他任务可以继续同步。
+- 删除与完成同时发生时，任务保持删除，历史与奖励只保留一份。
 - **Time zone** 接受 `Asia/Kuala_Lumpur`、`America/New_York` 或 `UTC+08:00`。首次上传按设备选取时区。无法识别的系统时区使用当时的固定偏移，建议有夏令时的账号手动选择城市。变更时区跨越午夜不会再发一次已结算的奖励。
 - 在线设备共享一份运行中的专注计时。断网记录的时间按 UTC 区间取并集。两个 25 分钟的时段重叠 15 分钟时，总计 35 分钟、1 张票。主动切换主存档会让其他设备在下一次同步时重新核对版本。
 
@@ -27,7 +28,7 @@ Windows 与 Mac 读取同一个 `Profile.petBond`。模式、开关、大小、�
 
 1. 先按[登录指南](SETUP.zh-CN.md)设置 Firebase Authentication 的 Google 登录、Cloud Firestore 和本地 `Assets/Resources/AccountConnectionConfig.asset`。可从 [示例资产](AccountConnectionConfig.asset.example) 复制。生产、预发布、模拟器要使用不同项目。
 2. Windows 和 macOS 用桌面 OAuth 客户端、系统浏览器和 PKCE 回调。填写 `firebaseApiKey`、`firebaseProjectId`、`googleDesktopClientId`。仅在该桌面客户端要求时填写它自己的 `googleDesktopClientSecret`。
-3. Android 为实际包名和签名证书注册 OAuth 客户端，分别登记调试、发行和 Play App Signing 使用的 SHA-1。将同项目的 **Web** OAuth 客户端 ID 填到 `googleWebClientId`。[Credential Manager](https://developer.android.com/identity/sign-in/credential-manager-siwg) 的依赖由 Unity 构建回调加入 Gradle。
+3. Android 发行包名为 `com.kjishou.catquest.mobile`，本机开发包名为 `com.kjishou.catquest`。在 Firebase 对应的 Android 应用下分别登记实际安装包签名证书的 SHA-1 和 SHA-256。启用 Play App Signing 时，请核对商店签名。将同一项目的 **Web** OAuth 客户端 ID 填到 `googleWebClientId`。Unity 构建回调会加入 [Credential Manager](https://developer.android.com/identity/sign-in/credential-manager-siwg)。本地模拟器验证包 `com.catquest.cloudtest` 只用于隔离测试。
 4. iOS 使用与 Bundle ID 匹配的 `googleIosClientId` 及同项目的 `googleWebClientId`。Unity 导出 Xcode 时加入 [Google Sign-In](https://developers.google.com/identity/sign-in/ios/start-integrating) 的 Swift Package、URL Scheme、GIDClientID 与 GIDServerClientID。需要在 Mac 上完成 Xcode 依赖解析、签名、设备回调测试。
 5. 不要在客户端或仓库中放 Web 客户端密钥、服务账号密钥、明文兑换码或真实存档。Windows 使用凭据管理器，Apple 平台使用 Keychain，Android 使用 Keystore 密钥保护刷新凭据。系统存储不可用时只维持当前会话。
 

@@ -73,8 +73,17 @@ public class TaskDatePicker : MonoBehaviour
         if (embedded) { RefreshCalendar(); return; }
         overlay.SetActive(true);
         overlay.transform.SetAsLastSibling();
+        if (MobileMainNavigation.UseAdaptiveLayout)
+        {
+            if (dismiss.image) dismiss.image.color = MobileTheme.Scrim;
+            MobileTheme.Surface(calendar.GetComponent<Image>(), 26, Color.white);
+            MobileTheme.Circle(previousMonth.image, MobileTheme.Mist);
+            MobileTheme.Circle(nextMonth.image, MobileTheme.Mist);
+            if (noDate) MobileTheme.Pill(noDate.image, 32, MobileTheme.Mist);
+        }
         RefreshCalendar();
         Canvas.ForceUpdateCanvases();
+        if (MobilePopupLayout.Apply(calendar, bottomSheet: true)) return;
         var canvas = dateButton.GetComponentInParent<Canvas>().rootCanvas;
         var overlayRect = (RectTransform)overlay.transform;
         var corners = new Vector3[4];
@@ -119,6 +128,12 @@ public class TaskDatePicker : MonoBehaviour
                 : isToday ? new Color32(186, 247, 255, 255) : new Color32(244, 248, 255, 255);
             label.color = selected || highlightToday ? Color.white
                 : isToday || date.Month == displayedMonth.Month ? ink : new Color32(167, 182, 200, 255);
+            if (!embedded && MobileMainNavigation.UseAdaptiveLayout)
+            {
+                MobileTheme.Pill(days[i].image, 30, selected || highlightToday ? MobileTheme.Navy
+                    : isToday ? MobileTheme.Sky : Color.clear);
+                if (date.Month != displayedMonth.Month && !selected && !isToday) label.color = MobileTheme.Muted;
+            }
         }
     }
 

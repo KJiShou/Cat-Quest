@@ -52,7 +52,11 @@ public sealed class MailInboxPanel : MonoBehaviour
     ReleaseManifest observedRelease;
     SettingsLauncher settings;
     ScrollRect listScroll;
-    GameObject lastFocus;
+    RectTransform phoneCard;
+    bool refreshFailed;
+    Rect lastSafeArea;
+    GameObject lastFocus, opener, mobileBadge;
+    Button mobileEntry;
     Sprite actionSprite, deleteSprite;
     Color actionColor, deleteColor;
     string selected, notice;
@@ -68,16 +72,16 @@ public sealed class MailInboxPanel : MonoBehaviour
         modal.SetActive(false);
         badge.SetActive(false);
         entrySlot.SetActive(AppPlatform.WindowsDesktop);
-        if (!AppPlatform.WindowsDesktop) { enabled = false; return; }
+        if (!AppPlatform.WindowsDesktop && !MobileMainNavigation.UseAdaptiveLayout) { enabled = false; return; }
         listScroll = rows.GetComponentInParent<ScrollRect>(true);
         actionSprite = action.image.sprite;
         deleteSprite = delete.image.sprite;
         actionColor = actionLabel.color;
         deleteColor = deleteLabel.color;
-        entry.onClick.AddListener(Open);
+        entry.onClick.AddListener(OpenDesktop);
         close.onClick.AddListener(Close);
         backdrop.onClick.AddListener(Close);
-        back.onClick.AddListener(ShowList);
+        back.onClick.AddListener(BackOrRetry);
         action.onClick.AddListener(() => {
             if (confirmingDelete) DeleteSelected();
             else Activate(selected);
@@ -108,14 +112,18 @@ public sealed class MailInboxPanel : MonoBehaviour
 #endif
             if (feed == null && CompanionProtocol.HasArgument("--focus-smoke"))
                 feed = () => Task.Run(() => File.ReadAllText(manager.SavePath + ".mail-test.json"));
-            feed ??= () => Task.FromException<string>(new IOException("Mail verification feed is not configured."));
+            if (feed == null && (Application.isEditor || AppPlatform.WindowsDesktop))
+                feed = () => Task.FromException<string>(new IOException("Mail verification feed is not configured."));
             inbox = new MailInbox(service, manager.SavePath, feed);
 #else
             inbox = new MailInbox(service, manager.SavePath);
 #endif
             await inbox.LoadCacheAsync();
-            var observed = await service.ObserveMailVersionAsync(Application.version);
-            if (!observed.Succeeded) notice = observed.Message;
+            if (AppPlatform.WindowsDesktop)
+            {
+                var observed = await service.ObserveMailVersionAsync(Application.version);
+                if (!observed.Succeeded) notice = observed.Message;
+            }
             if (!this) return;
             service.RecordsChanged += OnRecordsChanged;
             updates = AppUpdateController.Ensure();
@@ -138,6 +146,7 @@ public sealed class MailInboxPanel : MonoBehaviour
     {
         if (service != null) service.RecordsChanged -= OnRecordsChanged;
         if (updates) updates.Changed -= OnUpdateChanged;
+        if (mobileEntry) mobileEntry.onClick.RemoveListener(OpenMobile);
     }
 
     void OnDisable()
@@ -165,8 +174,109 @@ public sealed class MailInboxPanel : MonoBehaviour
         if (kinds == null || kinds.Contains(PlayerRecordKind.Mail)) await ReloadAsync();
     }
 
-    void Open()
+    public void BindMobileEntry(Button button, GameObject indicator)
     {
+        if (mobileEntry) mobileEntry.onClick.RemoveListener(OpenMobile);
+        mobileEntry = button;
+        mobileBadge = indicator;
+        mobileBadge.SetActive(badge.activeSelf);
+        mobileEntry.onClick.AddListener(OpenMobile);
+    }
+
+    void OpenDesktop() => Open(entry.gameObject);
+
+    void OpenMobile()
+    {
+        MobileDesignTokens.TriggerTapHaptic();
+        phoneCard = (RectTransform)modal.transform.Find("InboxPopup");
+        Open(mobileEntry.gameObject);
+        LayoutPhoneInbox();
+    }
+
+    void LayoutPhoneInbox()
+    {
+        lastSafeArea = Screen.safeArea;
+        bool tall = MobileDesignTokens.IsPortrait;
+        float height = tall ? 1080 : 586;
+        phoneCard.sizeDelta = new Vector2(800, height);
+        phoneCard.Find("TopFrame02").gameObject.SetActive(tall);
+        phoneCard.Find("Icon_PopupTitle").gameObject.SetActive(tall);
+        MobilePopupLayout.Place(phoneCard.Find("Text_Title"), 200, 10, 400, 96);
+        MobilePopupLayout.Place(close.transform, 680, 10, 104, 104);
+        TaskUIBuilder.Stretch((RectTransform)back.transform.GetChild(0), 4, 4);
+        foreach (var control in new[] { back, close, delete, action }) MobileTheme.TintStates(control);
+        MobileTheme.Circle(close.image, MobileTheme.Mist);
+        MobileTheme.Bounds(close.transform.Find("Icon_Close"), .25f, .25f, .75f, .75f);
+        close.transform.Find("Icon_Close").GetComponent<Image>().color = MobileTheme.Navy;
+        MobileTheme.Pill(back.image, 100, MobileTheme.Sky);
+        var backLabel = back.GetComponentInChildren<TMP_Text>(true);
+        backLabel.color = MobileTheme.Navy;
+        MobilePopupLayout.FitText(backLabel, 41, 34);
+        TaskUIBuilder.Stretch((RectTransform)listScroll.transform, 20, 20, 118, 94);
+        // The desktop list fits its content to the widest letter (1530 units).
+        // In a phone popup the viewport owns the width and only height can grow.
+        rows.GetComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        rows.anchorMin = Vector2.up;
+        rows.anchorMax = Vector2.one;
+        rows.pivot = new Vector2(.5f, 1);
+        rows.sizeDelta = new Vector2(0, rows.sizeDelta.y);
+        rows.anchoredPosition = Vector2.zero;
+        var column = rows.GetComponent<VerticalLayoutGroup>();
+        column.childControlWidth = column.childControlHeight = true;
+        column.childForceExpandWidth = true;
+        column.childForceExpandHeight = false;
+        FitPhoneMessage();
+        TaskUIBuilder.Stretch((RectTransform)detail.transform, 20, 20, 118, 94);
+        MobilePopupLayout.Place(title.transform, 20, 0, 720, tall ? 110 : 58);
+        title.overflowMode = TextOverflowModes.Ellipsis;
+        MobileTheme.Surface(detail.GetComponent<Image>(), 52, Color.white);
+        title.color = TaskUIBuilder.Ink;
+        body.color = MobileTheme.Navy;
+        MobilePopupLayout.FitText(title, 44, 36);
+        body.fontSize = 38;
+        TaskUIBuilder.Stretch((RectTransform)detailScroll.transform, 20, 20, tall ? 112 : 60, 190);
+        MobilePopupLayout.Place(attachments.transform, 20, height - 402, 720, 76);
+        attachments.GetComponent<HorizontalLayoutGroup>().spacing = 12;
+        MobilePopupLayout.Place(delete.transform, 18, height - 326, 296, 104);
+        MobilePopupLayout.Place(action.transform, 334, height - 326, 408, 104);
+        MobilePopupLayout.FitText(deleteLabel, 40, 34);
+        MobilePopupLayout.FitText(actionLabel, 40, 34);
+        MobilePopupLayout.Place(status.transform, 24, height - 94, 752, 90);
+        status.alignment = TextAlignmentOptions.Center;
+        status.fontSize = 36;
+        MobilePopupLayout.Apply(phoneCard, preferredWidth: 420);
+    }
+
+    void BackOrRetry()
+    {
+        if (phoneCard && !detail.activeSelf && letters.Length == 0 && refreshFailed)
+            _ = RefreshAsync();
+        else ShowList();
+    }
+
+    void FitPhoneMessage()
+    {
+        bool retry = letters.Length == 0 && refreshFailed && !refreshing && inbox != null;
+        float mid = phoneCard.rect.height * .5f;
+        // The same button goes back from a letter or retries an empty offline inbox.
+        back.gameObject.SetActive(detail.activeSelf || retry);
+        back.GetComponentInChildren<TMP_Text>(true).text = retry ? "Try again" : "Back";
+        if (retry) MobilePopupLayout.Place(back.transform, 244, mid + 36, 312, 100);
+        else MobilePopupLayout.Place(back.transform, 18, 12, 174, 100);
+        if (!empty.activeSelf) return;
+
+        var message = empty.GetComponent<TMP_Text>();
+        message.raycastTarget = false;
+        message.color = MobileTheme.Navy;
+        MobilePopupLayout.FitText(message, 43, 35);
+        MobilePopupLayout.Place(message.transform, 60, mid - (retry ? 116 : 75), 680, 150);
+        message.text = refreshing ? "Checking mail..." : retry ? "Couldn't load your mail.\nCheck your connection." : "No mail yet";
+        if (retry || refreshing) status.text = "";
+    }
+
+    void Open(GameObject origin)
+    {
+        opener = origin;
         selected = null;
         confirmingDelete = deleteFromList = false;
         modal.SetActive(true);
@@ -181,7 +291,7 @@ public sealed class MailInboxPanel : MonoBehaviour
     {
         confirmingDelete = deleteFromList = false;
         modal.SetActive(false);
-        if (EventSystem.current) EventSystem.current.SetSelectedGameObject(entry.gameObject);
+        if (EventSystem.current && opener && opener.activeInHierarchy) EventSystem.current.SetSelectedGameObject(opener);
     }
 
     async Task RefreshAsync()
@@ -193,6 +303,7 @@ public sealed class MailInboxPanel : MonoBehaviour
         {
             bool refreshed = await inbox.RefreshAsync();
             if (!this) return;
+            refreshFailed = !refreshed;
             notice = refreshed ? null : inbox.Letters().Length > 0
                 ? "Mail could not refresh. Saved letters are available offline."
                 : "Could not refresh mail. Check your connection.";
@@ -200,7 +311,7 @@ public sealed class MailInboxPanel : MonoBehaviour
         }
         catch (Exception error)
         {
-            if (this) { Debug.LogException(error, this); notice = "Could not refresh mail."; }
+            if (this) { Debug.LogException(error, this); refreshFailed = true; notice = "Could not refresh mail."; }
         }
         finally
         {
@@ -218,7 +329,7 @@ public sealed class MailInboxPanel : MonoBehaviour
         if (!this || generation != loadVersion) return;
         if (gifts.Succeeded) current.InsertRange(0, gifts.Value.Select(version => new Entry(version)));
         string installed = updates && DemoProfile.IsActive ? updates.InstalledVersion : Application.version;
-        if (inbox.Update != null && UpdateRules.IsNewer(inbox.Update.version, installed))
+        if (AppPlatform.WindowsDesktop && inbox.Update != null && UpdateRules.IsNewer(inbox.Update.version, installed))
             current.Insert(0, new Entry(inbox.Update));
         var saved = await service.ReadMailStatesAsync(current.Select(letter => letter.Key));
         if (!this || generation != loadVersion) return;
@@ -345,7 +456,9 @@ public sealed class MailInboxPanel : MonoBehaviour
 
     void Render()
     {
-        badge.SetActive(letters.Any(letter => State(letter.Key) == 0 || !letter.IsUpdate && State(letter.Key) < 2));
+        bool pending = letters.Any(letter => State(letter.Key) == 0 || !letter.IsUpdate && State(letter.Key) < 2);
+        badge.SetActive(pending);
+        if (mobileBadge) mobileBadge.SetActive(pending);
         if (!modal.activeSelf) return;
         foreach (var removed in views.Keys.Except(letters.Select(letter => letter.Key)).ToArray())
         {
@@ -374,7 +487,7 @@ public sealed class MailInboxPanel : MonoBehaviour
         }
 
         var shown = letters.FirstOrDefault(letter => letter.Key == selected);
-        listScroll.gameObject.SetActive(shown == null);
+        listScroll.gameObject.SetActive(shown == null && (!phoneCard || letters.Length > 0));
         detail.SetActive(shown != null);
         back.gameObject.SetActive(shown != null);
         empty.SetActive(shown == null && letters.Length == 0);
@@ -384,31 +497,44 @@ public sealed class MailInboxPanel : MonoBehaviour
         attachments.Display(shown?.Reward ?? default);
         action.gameObject.SetActive(shown != null);
         actionLabel.text = confirmingDelete ? "Confirm delete" : shown == null || shown.IsUpdate ? "Go to update" : mailState == 2 ? "Claimed" : "Claim";
-        action.image.sprite = confirmingDelete ? deleteSprite : actionSprite;
-        actionLabel.color = confirmingDelete ? deleteColor : actionColor;
         action.interactable = shown != null && !claiming && !deleting
             && (confirmingDelete || shown.IsUpdate || mailState < 2 && (shown.BonusVersion != null || !refreshing));
         delete.gameObject.SetActive(shown != null);
         delete.interactable = shown != null && !claiming && !deleting;
         deleteLabel.text = confirmingDelete ? "Keep mail" : "Delete";
-        delete.image.sprite = confirmingDelete ? actionSprite : deleteSprite;
-        deleteLabel.color = confirmingDelete ? actionColor : deleteColor;
+        if (phoneCard)
+        {
+            MobileTheme.Pill(action.image, 104, confirmingDelete ? MobileTheme.DangerInk
+                : action.interactable ? MobileTheme.Action : MobileTheme.Mist);
+            actionLabel.color = confirmingDelete ? Color.white : TaskUIBuilder.Ink;
+            MobileTheme.Pill(delete.image, 104, confirmingDelete ? MobileTheme.Sky : MobileTheme.Danger);
+            deleteLabel.color = confirmingDelete ? TaskUIBuilder.Ink : MobileTheme.DangerInk;
+            status.color = confirmingDelete ? MobileTheme.DangerInk : MobileTheme.Navy;
+        }
+        else
+        {
+            action.image.sprite = confirmingDelete ? deleteSprite : actionSprite;
+            actionLabel.color = confirmingDelete ? deleteColor : actionColor;
+            delete.image.sprite = confirmingDelete ? actionSprite : deleteSprite;
+            deleteLabel.color = confirmingDelete ? actionColor : deleteColor;
+        }
         status.text = deleting ? "Deleting mail..." : confirmingDelete
             ? shown != null && !shown.IsUpdate && mailState < 2 ? "Delete this letter and its unclaimed reward?" : "Delete this letter?"
             : claiming ? "Verifying reward..." : refreshing ? "Checking mail..." : notice ?? (inbox == null ? "Opening your save..." : "");
+        if (phoneCard) FitPhoneMessage();
         BindNavigation();
     }
 
     List<Button> Controls()
     {
         var buttons = new List<Button> { close };
-        if (detail.activeSelf) buttons.Add(back);
+        if (back.isActiveAndEnabled) buttons.Add(back);
         else foreach (var letter in letters)
         {
             var row = views[letter.Key];
             buttons.Add(row.Control);
             if (row.Primary.IsInteractable()) buttons.Add(row.Primary);
-            if (row.Delete.IsInteractable()) buttons.Add(row.Delete);
+            if (row.Delete.isActiveAndEnabled && row.Delete.IsInteractable()) buttons.Add(row.Delete);
         }
         if (delete.IsActive() && delete.IsInteractable()) buttons.Add(delete);
         if (action.IsActive() && action.IsInteractable()) buttons.Add(action);
@@ -432,6 +558,7 @@ public sealed class MailInboxPanel : MonoBehaviour
     void LateUpdate()
     {
         if (!modal.activeSelf || !EventSystem.current) return;
+        if (phoneCard && lastSafeArea != Screen.safeArea) LayoutPhoneInbox();
         bool showFade = listScroll.isActiveAndEnabled && rows.rect.height > listScroll.viewport.rect.height + 1
             && listScroll.verticalNormalizedPosition > .01f;
         if (listFade && listFade.activeSelf != showFade) listFade.SetActive(showFade);
@@ -454,18 +581,19 @@ public sealed class MailInboxPanel : MonoBehaviour
     void Update()
     {
         if (!modal.activeSelf) return;
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (UiInput.BackPressed)
         {
-            if (confirmingDelete) ToggleDelete();
+            if (phoneCard && detail.activeSelf) ShowList();
+            else if (confirmingDelete) ToggleDelete();
             else Close();
             return;
         }
-        if (Input.GetKeyDown(KeyCode.PageDown)) detailScroll.verticalNormalizedPosition -= .25f;
-        if (Input.GetKeyDown(KeyCode.PageUp)) detailScroll.verticalNormalizedPosition += .25f;
-        if (!Input.GetKeyDown(KeyCode.Tab) || !EventSystem.current) return;
+        if (UiInput.PageDownPressed) detailScroll.verticalNormalizedPosition -= .25f;
+        if (UiInput.PageUpPressed) detailScroll.verticalNormalizedPosition += .25f;
+        if (!UiInput.TabPressed || !EventSystem.current) return;
         var controls = Controls();
         int index = controls.FindIndex(button => button.gameObject == EventSystem.current.currentSelectedGameObject);
-        bool back = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+        bool back = UiInput.ShiftHeld;
         int next = index < 0 ? 0 : (index + (back ? -1 : 1) + controls.Count) % controls.Count;
         EventSystem.current.SetSelectedGameObject(controls[next].gameObject);
     }

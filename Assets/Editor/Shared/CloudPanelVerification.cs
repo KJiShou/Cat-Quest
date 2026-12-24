@@ -10,11 +10,22 @@ using Object = UnityEngine.Object;
 // Batch-only preview. Does not load a player, edit a prefab or save a scene.
 public static class CloudPanelVerification
 {
-    public static void Run()
+    public static void Run() => Capture(false);
+    public static void RunPhone() => Capture(true);
+
+    static void Capture(bool phone)
     {
         if (!Application.isBatchMode) throw new InvalidOperationException("Use batch mode for cloud UI captures.");
+        bool prior = MobileMainNavigation.PreviewInEditor;
+        MobileMainNavigation.PreviewInEditor = phone;
+        try { RenderPanels(phone); }
+        finally { MobileMainNavigation.PreviewInEditor = prior; }
+    }
+
+    static void RenderPanels(bool phone)
+    {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
-        string folder=Path.Combine(Path.GetTempPath(),"catquest-cloud-panels");
+        string folder=Path.Combine(Path.GetTempPath(),phone ? "catquest-phone-cloud-panels" : "catquest-cloud-panels");
         Directory.CreateDirectory(folder);
         var camera=new GameObject("Preview camera",typeof(Camera)).GetComponent<Camera>();
         camera.clearFlags=CameraClearFlags.SolidColor;
@@ -25,7 +36,18 @@ public static class CloudPanelVerification
         canvas.renderMode=RenderMode.WorldSpace;
         canvas.worldCamera=camera;
         GameObject Copy(string path) => Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(path),canvas.transform,false);
-        var reference=Copy("Assets/Packages/UI/Layer Lab/GUI Pro-SimpleCasual/Prefabs/Prefabs_DemoScene_Panels/Light/Settings.prefab");
+        const string samples = "Assets/Packages/UI/Layer Lab/GUI Pro-SimpleCasual/Prefabs/Prefabs_DemoScene_Panels/Light/";
+        var reference=Copy(samples+"Settings.prefab");
+        var phoneSamples = new System.Collections.Generic.Dictionary<string, GameObject>();
+        if (phone)
+        {
+            foreach (string name in new[] { "Popup_SignIn", "Popup_NameChange", "Popup_Message_common", "Lobby", "Mission" })
+            {
+                var sample=Copy(samples+name+".prefab");
+                sample.SetActive(false);
+                phoneSamples.Add(name,sample);
+            }
+        }
         var root=Copy("Assets/Prefabs/Settings/Settings.prefab");
         var source=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Canvas.prefab");
         var boss=source.GetComponentInChildren<BossPageUI>(true);
@@ -59,7 +81,11 @@ public static class CloudPanelVerification
         panel.retryUpload.gameObject.SetActive(false);
         panel.replaceStatistics.gameObject.SetActive(false);
         panel.comparison.gameObject.SetActive(false);
-        foreach (var size in new[] {new Vector2Int(1920,1080),new Vector2Int(1280,720),new Vector2Int(960,540),new Vector2Int(844,390),new Vector2Int(390,844)})
+        var sizes = phone
+            ? new[] {new Vector2Int(720,1560),new Vector2Int(1560,720),new Vector2Int(720,1280),new Vector2Int(1280,720),
+                new Vector2Int(390,844),new Vector2Int(844,390),new Vector2Int(1080,2340),new Vector2Int(2340,1080)}
+            : new[] {new Vector2Int(1920,1080),new Vector2Int(1280,720),new Vector2Int(960,540),new Vector2Int(844,390),new Vector2Int(390,844)};
+        foreach (var size in sizes)
         {
             // Match Canvas.prefab's 1920 x 1080 reference, width/height weight 0.5.
             float factor=Mathf.Sqrt(size.x*size.y/(1920f*1080f));
@@ -77,21 +103,35 @@ public static class CloudPanelVerification
                 var png=new Texture2D(size.x,size.y,TextureFormat.RGB24,false);
                 png.ReadPixels(new Rect(0,0,size.x,size.y),0,0);
                 png.Apply();
-                File.WriteAllBytes(Path.Combine(folder,name+"-"+size.x+".png"),png.EncodeToPNG());
+                string suffix = phone ? size.x+"x"+size.y : size.x.ToString();
+                File.WriteAllBytes(Path.Combine(folder,name+"-"+suffix+".png"),png.EncodeToPNG());
                 Object.DestroyImmediate(png);
                 RenderTexture.active=active;
+                if (!phone || !view.Page.activeInHierarchy) return;
+                foreach (var button in new[] { view.Primary, view.Secondary, view.Tertiary })
+                    if (button.gameObject.activeInHierarchy && button.GetComponentInChildren<TMP_Text>().isTextOverflowing)
+                        throw new InvalidOperationException("Cloud button clipped in " + name + " at " + size);
+                foreach (var text in new[] { view.Heading, view.Detail, view.Hint, view.Status, view.SwitchLabel, view.Left, view.Right })
+                    if (!string.IsNullOrEmpty(text.text) && text.isTextOverflowing)
+                        throw new InvalidOperationException(text.name + " clipped in " + name + " at " + size);
             }
             root.SetActive(false);
             action.gameObject.SetActive(false);
-            reference.SetActive(true);
-            var sample=(RectTransform)reference.transform.Find("Popup");
-            if(sample) {
-                var viewport=((RectTransform)canvas.transform).rect;
-                sample.localScale=Vector3.one*Mathf.Min(1,viewport.width/(sample.rect.width+120f),viewport.height/(sample.rect.height+260f));
+            void Reference(GameObject instance, string name)
+            {
+                instance.SetActive(true);
+                var sample=(RectTransform)instance.transform.Find("Popup");
+                if(sample) {
+                    var viewport=((RectTransform)canvas.transform).rect;
+                    sample.localScale=Vector3.one*Mathf.Min(1,viewport.width/(sample.rect.width+120f),viewport.height/(sample.rect.height+260f));
+                }
+                Save(name);
+                instance.SetActive(false);
             }
-            Save("simplecasual");
-            reference.SetActive(false);
-            if (size.x >= 960) {
+            Reference(reference, "simplecasual");
+            foreach (var pair in phoneSamples) Reference(pair.Value, "simplecasual-" + pair.Key);
+            if (phone) Reference(guideReference, "simplecasual-guide");
+            if (!phone && size.x >= 960) {
                 guideReference.SetActive(true);
                 Save("simplecasual-guide");
                 guideReference.SetActive(false);
@@ -110,13 +150,15 @@ public static class CloudPanelVerification
                 Guide("pet-settings-guide",TutorialController.WindowsPetSettingsGuide);
                 guide.gameObject.SetActive(false);
             }
-            action.gameObject.SetActive(true);
-            Save("resume");
-            if(caption.isTextOverflowing) throw new InvalidOperationException("Resume caption overflows.");
-            action.gameObject.SetActive(false);
+            if (!phone) {
+                action.gameObject.SetActive(true);
+                Save("resume");
+                if(caption.isTextOverflowing) throw new InvalidOperationException("Resume caption overflows.");
+                action.gameObject.SetActive(false);
+            }
             root.SetActive(true);
             view.Page.SetActive(false);
-            if (size.x >= 960) {
+            if (!phone && size.x >= 960) {
                 panel.settingsPage.SetActive(true);
                 panel.DisplayPetMode(true);
                 Save("desktop-pet");
@@ -128,12 +170,21 @@ public static class CloudPanelVerification
                     if (text.isTextOverflowing) throw new InvalidOperationException("Pet mode label clipped: " + text.text);
                 panel.settingsPage.SetActive(false);
             }
-            panel.accountPage.SetActive(true);
-            view.Fit();
-            Save("account");
+            if (!phone) {
+                panel.accountPage.SetActive(true);
+                view.Fit();
+                Save("account");
+            }
             panel.accountPage.SetActive(false);
             view.Page.SetActive(true);
             view.Fit();
+            if (phone) {
+                if (!view.Entry.transform.IsChildOf(panel.settingsPage.transform) ||
+                    !panel.signOut.transform.IsChildOf(panel.settingsPage.transform))
+                    throw new InvalidOperationException("Missing phone settings account actions.");
+                view.SignIn("Sync stays off until you turn it on here.",null);
+                Save("signin");
+            }
             // The runtime SettingsToggleVisual.Update loop does not run in edit mode.
             void PreviewSwitch(string label,bool on)
             {
@@ -144,6 +195,11 @@ public static class CloudPanelVerification
                 toggle.track.sprite=on?toggle.onSprite:toggle.offSprite;
                 toggle.track.color=on?toggle.onColor:toggle.offColor;
                 toggle.handle.GetComponent<Image>().color=on?toggle.handleOnColor:toggle.handleOffColor;
+            }
+            if (phone)
+            {
+                view.WrongAccount(null);
+                Save("account-mismatch");
             }
             view.Locked("Player One",null);
             Save("unlock");

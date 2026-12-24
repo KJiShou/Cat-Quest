@@ -86,6 +86,7 @@ public static partial class CloudSyncFixture
                 await Wait("Windows save",async()=>!string.IsNullOrEmpty((await wire.SendAsync(new CloudRequest{action="status"})).epoch));
                 await service.EnableCloudAsync(await service.CompareCloudAsync(),false,false);
             }
+            Check(service.Bond.initialized && service.Bond.points==12, "four completed tasks share their bond progress");
             var tasks=service.TaskSnapshot.tasks;
             var shared=tasks.Single(t=>t.title=="Shared task").DetachedCopy();
             var conflict=tasks.Single(t=>t.title=="Conflicting title").DetachedCopy();
@@ -135,6 +136,8 @@ public static partial class CloudSyncFixture
                 "cross-platform delete and complete");
             Check(service.Experience==140 && service.FishCoins==66 && service.Tickets==1 && service.SharedFocus==null,
                 "cross-platform reward and timer");
+            Check(service.Bond.initialized && service.Bond.points==19,
+                "the offline completion and shared focus award bond progress once");
             if(desktop) {await Add("Windows confirmed"); await Sync(service);}
             else await WaitForTask("Windows confirmed");
             Debug.Log("CLOUD_PAIR_PASS "+role+" requests="+wire.Requests);

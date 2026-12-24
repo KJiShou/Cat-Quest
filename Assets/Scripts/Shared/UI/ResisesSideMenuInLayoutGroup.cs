@@ -10,6 +10,7 @@ public class ResisesSideMenuInLayoutGroup : MonoBehaviour
     [SerializeField] private RectTransform sideMenuContainer;
     [SerializeField] private RectTransform contentContainer;
     [SerializeField] private Toggle expander;
+    [SerializeField] private MobileMainNavigation mobileNavigation;
     private float TotalWidth => container.rect.width;
 
     [Header("Size Controls")]
@@ -28,6 +29,10 @@ public class ResisesSideMenuInLayoutGroup : MonoBehaviour
 
     private Coroutine _animationRoutine;
     private float lastContainerWidth = -1;
+    private bool mobileLayout;
+    private LayoutElement contentLayout;
+    private bool originalIgnoreLayout;
+    private Vector2 contentAnchorMin, contentAnchorMax, contentOffsetMin, contentOffsetMax;
 
     private void Reset()
     {
@@ -35,10 +40,47 @@ public class ResisesSideMenuInLayoutGroup : MonoBehaviour
         expander = GetComponentInChildren<Toggle>();
     }
 
+#if UNITY_ANDROID && !UNITY_EDITOR
+    private Rect lastSafeArea;
+    private Vector2Int lastScreenSize;
+    private Vector2 originalAnchorMin, originalAnchorMax;
+#endif
+
     private void Awake()
     {
         testingAvtive = false;
+#if UNITY_ANDROID && !UNITY_EDITOR
+        originalAnchorMin = container.anchorMin;
+        originalAnchorMax = container.anchorMax;
+        ApplyAndroidSafeArea();
+#endif
     }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+    private void ApplyAndroidSafeArea()
+    {
+        var size = new Vector2Int(Screen.width, Screen.height);
+        var area = Screen.safeArea;
+        if (size.x <= 0 || size.y <= 0 || area.width <= 0 || area.height <= 0) return;
+        if (size == lastScreenSize && area == lastSafeArea) return;
+        lastScreenSize = size;
+        lastSafeArea = area;
+
+        var minimum = new Vector2(area.xMin / size.x, area.yMin / size.y);
+        var maximum = new Vector2(area.xMax / size.x, area.yMax / size.y);
+        var span = maximum - minimum;
+        container.anchorMin = minimum + Vector2.Scale(originalAnchorMin, span);
+        container.anchorMax = minimum + Vector2.Scale(originalAnchorMax, span);
+
+        // Only the wallpaper extends under the cutout and system bars.
+        // The navigation and page controls stay inside the safe area.
+        if (container.Find("Background") is RectTransform wallpaper)
+        {
+            wallpaper.anchorMin = new Vector2(-minimum.x / span.x, -minimum.y / span.y);
+            wallpaper.anchorMax = new Vector2((1 - minimum.x) / span.x, (1 - minimum.y) / span.y);
+        }
+    }
+#endif
 
     private void OnEnable()
     {
@@ -59,6 +101,11 @@ public class ResisesSideMenuInLayoutGroup : MonoBehaviour
 
     private void LateUpdate()
     {
+#if UNITY_ANDROID && !UNITY_EDITOR
+        ApplyAndroidSafeArea();
+#endif
+        UpdateMobileLayout();
+        if (mobileLayout) return;
         if(UiMotion.Reduced && _animationRoutine!=null)SettleToCurrentState();
         // Window resizing must also resize the page when the toggle has not changed.
         // Use the current sidebar width so an in-flight transition stays continuous.
@@ -66,6 +113,48 @@ public class ResisesSideMenuInLayoutGroup : MonoBehaviour
         if (Mathf.Approximately(width, lastContainerWidth)) return;
         lastContainerWidth = width;
         contentContainer.sizeDelta = SizeOfContent(sideMenuContainer.rect.width);
+    }
+
+    private void UpdateMobileLayout()
+    {
+        if (!mobileNavigation || !MobileMainNavigation.UseAdaptiveLayout) return;
+        bool compact = mobileNavigation.UpdateViewport(container);
+        if (compact != mobileLayout)
+        {
+            mobileLayout = compact;
+            StopAnimation();
+            if (compact)
+            {
+                contentAnchorMin = contentContainer.anchorMin;
+                contentAnchorMax = contentContainer.anchorMax;
+                contentOffsetMin = contentContainer.offsetMin;
+                contentOffsetMax = contentContainer.offsetMax;
+                contentLayout = contentContainer.GetComponent<LayoutElement>();
+                if (!contentLayout) contentLayout = contentContainer.gameObject.AddComponent<LayoutElement>();
+                originalIgnoreLayout = contentLayout.ignoreLayout;
+                contentLayout.ignoreLayout = true;
+                sideMenuContainer.gameObject.SetActive(false);
+            }
+            else
+            {
+                contentContainer.anchorMin = contentAnchorMin;
+                contentContainer.anchorMax = contentAnchorMax;
+                contentContainer.offsetMin = contentOffsetMin;
+                contentContainer.offsetMax = contentOffsetMax;
+                contentLayout.ignoreLayout = originalIgnoreLayout;
+                sideMenuContainer.gameObject.SetActive(true);
+                SettleToCurrentState();
+            }
+            LayoutRebuilder.MarkLayoutForRebuild(container);
+        }
+        if (!compact) return;
+        var bottom = new Vector2(0, mobileNavigation.ContentBottom);
+        if (contentContainer.anchorMin == Vector2.zero && contentContainer.anchorMax == Vector2.one
+            && contentContainer.offsetMin == bottom && contentContainer.offsetMax == Vector2.zero) return;
+        contentContainer.anchorMin = Vector2.zero;
+        contentContainer.anchorMax = Vector2.one;
+        contentContainer.offsetMin = bottom;
+        contentContainer.offsetMax = Vector2.zero;
     }
 
     private void OnValidate()
@@ -90,6 +179,7 @@ public class ResisesSideMenuInLayoutGroup : MonoBehaviour
 
     private void OnExpanderValueChanged(bool value)
     {
+        if (mobileLayout) return;
         StopAnimation();
         float destinationWidth = value ? expandedWidth : collapsedWidth;
         if (instantChange || UiMotion.Reduced || animationDuration <= 0f || !isActiveAndEnabled)
@@ -111,7 +201,7 @@ public class ResisesSideMenuInLayoutGroup : MonoBehaviour
     private void SettleToCurrentState()
     {
         StopAnimation();
-        if (expander && container && sideMenuContainer && contentContainer)
+        if (!mobileLayout && expander && container && sideMenuContainer && contentContainer)
             ApplyWidth(expander.isOn ? expandedWidth : collapsedWidth);
     }
 

@@ -99,7 +99,7 @@ public sealed class EquipmentItemDetailUI : MonoBehaviour, IPointerClickHandler
     }
 
     // Use the authored detail card for a non-blocking preview, without owning equipment state.
-    public void SetHoverPreview(bool preview, Vector2 position = default)
+    public void SetHoverPreview(bool preview, Vector2 position = default, bool compactLoot = false)
     {
         if(!cachedPresentation){
             cachedPresentation=true;modalPosition=card.anchoredPosition;
@@ -117,7 +117,43 @@ public sealed class EquipmentItemDetailUI : MonoBehaviour, IPointerClickHandler
         if(backdrop)backdrop.enabled=!preview&&backdropEnabled;
         if(raycaster)raycaster.enabled=!preview&&raycasterEnabled;
         if(inputGroup){inputGroup.blocksRaycasts=!preview&&blocksRaycasts;inputGroup.interactable=!preview&&interactable;}
-        if(!preview){SizeHoverCard(authoredHeight);card.sizeDelta=authoredCardSize;card.anchoredPosition=modalPosition;}
+        if (!preview && MobileMainNavigation.UseAdaptiveLayout)
+            LayoutPhoneCard(compactLoot);
+        else if(!preview){SizeHoverCard(authoredHeight);card.sizeDelta=authoredCardSize;card.anchoredPosition=modalPosition;}
+    }
+
+    void LayoutPhoneCard(bool compactLoot)
+    {
+        // The shop uses the same item view as the backpack, without the
+        // equip/upgrade controls or the set bonus section.
+        bool readOnly = authoredHeight < 700;
+        float reserved = compactLoot ? 176 : 0;
+        card.sizeDelta = new Vector2(1286, (readOnly ? 670 : 948) - reserved);
+        MobileTheme.Surface(card.GetComponent<Image>(), 94, Color.white);
+        MobileTheme.Circle(close.image, MobileTheme.Mist);
+        MobileTheme.Surface(card.Find("StatsList 1").GetComponent<Image>(), 54, MobileTheme.Mist);
+        MobilePopupLayout.Place(close.transform, 1090, 12, 166, 166);
+        MobilePopupLayout.Place(itemIcon.transform.parent, 46, 42, 230, 230);
+        MobilePopupLayout.Place(itemName.transform, 310, 126, 780, 114);
+        MobilePopupLayout.FitText(itemName, 64, 44);
+        MobilePopupLayout.FitText(tier, 44, 34);
+        MobilePopupLayout.Place(card.Find("StatsList 1"), 52, 294, 1182, 138);
+        MobilePopupLayout.FitText(currentValue, 54, 38);
+        MobilePopupLayout.FitText(currentLabel, 42, 34);
+        MobilePopupLayout.Place(status.transform, 52, (readOnly ? 556 : 652) - reserved, 1182, 80);
+        MobilePopupLayout.FitText(status, 44, 30);
+        if (!readOnly)
+        {
+            MobilePopupLayout.Place(equip.transform, 48, 754 - reserved, 548, 158);
+            MobileTheme.Pill(equip.image, 158, MobileTheme.Sky);
+            MobileTheme.Pill(upgrade.image, 158, MobileTheme.Action);
+            MobilePopupLayout.FitText(equipLabel, 56, 38);
+            if (upgrade.TryGetComponent<ContentSizeFitter>(out var fitter))
+                fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            MobilePopupLayout.Place(upgrade.transform, 690, 754 - reserved, 548, 158);
+            MobilePopupLayout.FitText(price, 50, 34);
+        }
+        MobilePopupLayout.Apply(card, preferredWidth: 428);
     }
     public void MoveHoverPreview(Vector2 position){pointerPosition=position;}
 
@@ -152,6 +188,7 @@ public sealed class EquipmentItemDetailUI : MonoBehaviour, IPointerClickHandler
 
     void LateUpdate()
     {
+        if (!IsHoverPreview && MobileMainNavigation.UseAdaptiveLayout) return;
         if(IsHoverPreview&&fitHoverContent)FitHoverContent();
         var bounds = ((RectTransform)transform).rect;
         float scale = Mathf.Max(0, Mathf.Min(IsHoverPreview ? .5f : .56f, (bounds.width - 32) / card.rect.width, (bounds.height - 32) / card.rect.height));

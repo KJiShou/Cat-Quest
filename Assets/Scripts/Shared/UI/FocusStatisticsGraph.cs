@@ -78,5 +78,11 @@ public sealed class FocusStatisticsGraph : MaskableGraphic, IPointerMoveHandler,
         hovered=index;hoveredSeries=segment;SetVerticesDirty();Hovered?.Invoke(index,segment);
     }
     public void OnPointerClick(PointerEventData e) => OnPointerMove(e);
-    public void OnPointerExit(PointerEventData e) { hovered=hoveredSeries=-1;SetVerticesDirty();Hovered?.Invoke(-1,-1); }
+    public void OnPointerExit(PointerEventData e)
+    {
+        // Touch sends exit immediately after release. Keep the tapped
+        // bucket readable until another tap or a change of chart.
+        if (MobileMainNavigation.UseAdaptiveLayout) return;
+        hovered=hoveredSeries=-1;SetVerticesDirty();Hovered?.Invoke(-1,-1);
+    }
 }

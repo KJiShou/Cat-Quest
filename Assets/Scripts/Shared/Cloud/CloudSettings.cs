@@ -13,7 +13,7 @@ internal sealed class CloudSettings
     readonly CloudPanelView view;
     bool busy,locked,home,showingReplacement;
     int generation;
-    string currentOwner;
+    string currentOwner, reviewTask;
     CloudComparison comparison;
     public GameObject Page => view.Page;
     public UnityEngine.UI.Button Backdrop => view.Backdrop;
@@ -45,6 +45,7 @@ internal sealed class CloudSettings
     {
         generation++;
         comparison=null;
+        reviewTask=null;
         busy=false;
         if(view.Field) view.Field.SetTextWithoutNotify("");
     }
@@ -53,7 +54,7 @@ internal sealed class CloudSettings
         if (busy) return;
         account.CancelSignIn();
         Dismiss();
-        panel.OpenAccount();
+        panel.ReturnFromCloud(view.Entry.gameObject);
     }
     void Render()
     {
@@ -68,13 +69,11 @@ internal sealed class CloudSettings
         view.Fit();
         home=false; locked=true;
         if(account.State.wrongAccount) {
-            view.Begin("Cloud sync","Different Google account","Sign in with the account linked to this save.");
-            view.Buttons("Back to account",Back); Render(); return;
+            view.WrongAccount(Back);
+            Render(); return;
         }
         if(string.IsNullOrEmpty(currentOwner)) {
-            view.Begin("Cloud sync","Sign in to continue","Keep your quests and progress together on Windows, macOS, Android and iOS.",
-                "Your private save is separate from the leaderboard.",account.State.status);
-            view.Buttons("Sign in with Google",account.SignIn);
+            view.SignIn(account.State.status,account.SignIn);
             view.Primary.interactable=account.State.configured && !account.State.busy;
             Render(); return;
         }
@@ -90,13 +89,13 @@ internal sealed class CloudSettings
     {
         if(!service.CloudEnabled) return "This device is using its local save.";
         if(service.CloudSaveChanged) return "The main save changed. Review your progress before continuing.";
-        if(service.CloudPending>0) return service.CloudPending+" changes waiting to sync. Rewards settle online.";
-        if(service.CloudConflicts.Count>0) return service.CloudConflicts.Count+" changes need your review.";
+        if(service.CloudPending>0) return (service.CloudPending==1 ? "1 change" : service.CloudPending+" changes")+" waiting to sync. Rewards settle online.";
+        if(service.CloudConflicts.Count>0) return service.CloudConflicts.Count==1 ? "1 change needs your review." : service.CloudConflicts.Count+" changes need your review.";
         return service.CloudMessage;
     }
     void Home()
     {
-        home=true; comparison=null;
+        home=true; comparison=null; reviewTask=null;
         if(locked) {
             view.Locked(account.State.accountLabel,()=>{
                 string code=view.Field.text.Trim();
@@ -194,10 +193,18 @@ internal sealed class CloudSettings
         },Home),"Cancel",Home);
         Render();
     }
+    internal void OpenTaskReview(string taskId)
+    {
+        Open();
+        if(!home || locked || busy || !service.CloudEnabled || service.CloudSaveChanged) return;
+        reviewTask=taskId;
+        Review();
+    }
     void Review()
     {
         home=false;
-        var conflict=service.CloudConflicts.FirstOrDefault();
+        var conflict=reviewTask==null ? service.CloudConflicts.FirstOrDefault()
+            : service.CloudConflicts.FirstOrDefault(c=>c.kind=="Tasks" && c.target==reviewTask);
         if(conflict==null){Home();return;}
         void Choose(string choice,string edited=null)=>Run(async guard=>{
             await service.ResolveCloudAsync(conflict,choice,edited);

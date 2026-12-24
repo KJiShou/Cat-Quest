@@ -82,6 +82,18 @@ public sealed class SidebarNavigationButton : Button
         DoStateTransition(currentSelectionState, false);
     }
 
+    internal void SetPhoneAppearance(TMP_Text label, Color background, Color foreground)
+    {
+        selectionLabel = label;
+        normalAppearanceCaptured = true;
+        normalBackgroundColor = background;
+        selectedBackgroundColor = MobileTheme.Navy;
+        normalLabelColor = foreground;
+        selectedLabelColor = Color.white;
+        MobileTheme.TintStates(this);
+        DoStateTransition(currentSelectionState, true);
+    }
+
     protected override void DoStateTransition(SelectionState state, bool instant)
     {
         // Navigation can select inactive controls before Awake. Never restore an

@@ -81,7 +81,20 @@ public class TaskTagSelection : MonoBehaviour
                         // selected tags, while the outer toggle owns selection.
                         swatch.SetSiblingIndex(label.transform.GetSiblingIndex());
                         label.transform.SetParent(swatch, false);
-                        TaskUIBuilder.LayoutTag(swatch.gameObject, label.text, label.fontSize, 30);
+                        float u = MobileDesignTokens.Units(toggle.transform);
+                        TaskUIBuilder.LayoutTag(swatch.gameObject, label.text, u > 0 ? 15 * u : label.fontSize,
+                            u > 0 ? 32 * u : 30);
+                        if (u > 0)
+                        {
+                            var slot = swatch.GetComponent<LayoutElement>();
+                            slot.preferredWidth = Mathf.Ceil(label.GetPreferredValues().x) + 22 * u;
+                            var group = toggle.GetComponent<HorizontalLayoutGroup>();
+                            if (group)
+                            {
+                                group.childForceExpandHeight = false;
+                                group.childAlignment = TextAnchor.MiddleLeft;
+                            }
+                        }
                         swatch.GetComponent<LayoutElement>().minWidth = 0;
                         label.overflowMode = TextOverflowModes.Ellipsis;
                         label.raycastTarget = false;

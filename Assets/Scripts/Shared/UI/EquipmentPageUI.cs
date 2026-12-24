@@ -87,7 +87,8 @@ public sealed class EquipmentPageUI : MonoBehaviour
         if(kinds==null||kinds.Contains(PlayerRecordKind.Profile)||kinds.Contains(PlayerRecordKind.Equipment)||kinds.Contains(PlayerRecordKind.BossProgress)||kinds.Contains(PlayerRecordKind.Battles))Refresh();
     }
     public void Refresh(){
-        if(!Ready||claimsOnly)return;HideHover();StopSelectionFeedback();ClearAutoSelectFeedback();inventory.HideAutoSelectRule(null);var d=service.EquipmentSnapshot;var s=service.EquipmentStats;TaskService.CatLevel(d.experience,out int level,out _,out _);title.text=$"Cat Home  <size=20>Lv. {level}</size>";
+        if(!Ready||claimsOnly)return;HideHover();StopSelectionFeedback();ClearAutoSelectFeedback();inventory.HideAutoSelectRule(null);var d=service.EquipmentSnapshot;var s=service.EquipmentStats;TaskService.CatLevel(d.experience,out int level,out _,out _);title.text=MobileMainNavigation.UseAdaptiveLayout
+            ? $"Cat Home  <size=75%>Lv. {level}</size>" : $"Cat Home  <size=20>Lv. {level}</size>";
         notice.text="";
         inventory.autoSelect.interactable=d.equipmentUnlocked&&d.equipment.Count>0&&!service.HasActiveBattle;
         if(service.HasActiveBattle)notice.text="Finish the current battle before changing equipment.";
@@ -97,7 +98,19 @@ public sealed class EquipmentPageUI : MonoBehaviour
             if(service.OwnsEquipment(id)&&EquipmentRules.Find(id)?.Tier==3)equipmentEffects[i].Play();else equipmentEffects[i].Stop();
         }
         sets.text=string.Join("  ",Enumerable.Range(1,3).Where(t=>s.SetPieces[t-1]>0).Select(t=>$"{EquipmentRules.BossName(t)} {s.SetPieces[t-1]}/3"));
-        for(int i=0;i<filters.Length;i++){inventory.filterIcons[i].color=filter==i?new Color32(88,121,255,255):new Color32(193,201,208,255);inventory.filterFocus[i].SetActive(filter==i);}
+        for (int i = 0; i < filters.Length; i++)
+        {
+            bool active = filter == i;
+            bool phone = MobileMainNavigation.UseAdaptiveLayout && filters[i].image;
+            inventory.filterFocus[i].SetActive(!phone && active);
+            if (phone)
+            {
+                MobileTheme.Pill(filters[i].image, 42 * MobileDesignTokens.Units(filters[i].transform),
+                    active ? MobileTheme.Navy : Color.clear);
+                inventory.filterIcons[i].color = active ? Color.white : MobileTheme.Muted;
+            }
+            else inventory.filterIcons[i].color = active ? new Color32(88,121,255,255) : new Color32(193,201,208,255);
+        }
         if (!inventoryInitialized) { TaskUIBuilder.Clear(backpack); inventoryInitialized=true; }
         foreach(var existing in inventoryCells)
             if(!service.OwnsEquipment(existing.Key) || !MatchesFilter(existing.Key))
@@ -127,6 +140,8 @@ public sealed class EquipmentPageUI : MonoBehaviour
         int emptyCount=items.Length==0?0:Mathf.Max(inventory.Columns*4,Mathf.CeilToInt(items.Length/(float)inventory.Columns)*inventory.Columns)-items.Length;
         while (emptyCells.Count < emptyCount) {
             var cell=Instantiate(inventory.emptyTemplate,backpack); cell.name="EmptySlot"; emptyCells.Add(cell);
+            if (MobileMainNavigation.UseAdaptiveLayout)
+                MobileTheme.Surface(cell.GetComponent<Image>(), 16 * MobileDesignTokens.Units(backpack), MobileTheme.Mist);
         }
         for(int i=0;i<emptyCells.Count;i++){
             bool show=i<emptyCount;
@@ -140,6 +155,11 @@ public sealed class EquipmentPageUI : MonoBehaviour
     }
     public void OpenSlot(EquipmentSlot slot){var id=service.EquippedItem(slot);if(!string.IsNullOrEmpty(id))OpenItem(id);else {notice.text="Select an owned "+EquipmentRules.SlotName(slot)+" in the Backpack.";notice.gameObject.SetActive(true);}}
     public void OpenClaim(int boss){
+        if (claimsOnly && TryGetComponent<BossPageUI>(out var page) && page.Mobile)
+        {
+            page.ShowMobileGear(boss);
+            return;
+        }
         if(!Ready)return;ClearConfirmation();HideHover();itemDetail.gameObject.SetActive(false);modal.gameObject.SetActive(true);modal.SetAsLastSibling();choices.gameObject.SetActive(true);modalInfo.text="";modalTitle.text=EquipmentRules.BossName(boss)+" Set";
         claimView.Show(service.EquipmentSnapshot,boss,service.EquipmentUnlocked);
         for(int i=0;i<claimView.buttons.Length;i++){var def=EquipmentRules.Catalog.Single(x=>x.Tier==boss&&(int)x.Slot==i);claimView.itemIcons[i].sprite=ItemIcon(def);claimView.buttons[i].GetComponent<EquipmentHoverTarget>().Bind(this,def.Id);}
@@ -175,7 +195,7 @@ public sealed class EquipmentPageUI : MonoBehaviour
         var d=service.EquipmentSnapshot;var item=d.equipment.FirstOrDefault(x=>x.id==id);
         bool owned=item!=null;int itemLevel=item?.level??1;
         if(!hover){selected=id;expectedLevel=itemLevel;}
-        itemDetail.SetHoverPreview(hover,position);
+        itemDetail.SetHoverPreview(hover, position, def.IsLoot && (int)EquipmentRules.Ability(def) == 0);
         if(!hover)modal.gameObject.SetActive(false);itemDetail.gameObject.SetActive(true);itemDetail.transform.SetAsLastSibling();
         itemDetail.itemName.text=def.Name;itemDetail.tier.text=def.IsLoot?LootRules.Rarity(def.Tier):EquipmentRules.BossName(def.Tier).ToUpperInvariant()+" SET";
         itemDetail.level.text=itemLevel.ToString();itemDetail.itemIcon.sprite=ItemIcon(def);
@@ -196,8 +216,11 @@ public sealed class EquipmentPageUI : MonoBehaviour
             foreach(var card in itemDetail.setBonusCards)card.color=new Color32(244,244,250,255);
         }
         itemDetail.equip.gameObject.SetActive(!owned||!claimsOnly);
-        itemDetail.upgrade.gameObject.SetActive(owned&&!claimsOnly);itemDetail.upgradeCaption.SetActive(owned&&!claimsOnly);
-        itemDetail.price.text=$"{EquipmentRules.UpgradeCost(itemLevel)} Fish";
+        bool phone = MobileMainNavigation.UseAdaptiveLayout;
+        itemDetail.upgrade.gameObject.SetActive(owned && !claimsOnly);
+        itemDetail.upgradeCaption.SetActive(owned && !claimsOnly && !phone);
+        var cost = EquipmentRules.UpgradeCost(itemLevel);
+        itemDetail.price.text = phone ? $"Upgrade  {cost}" : $"{cost} Fish";
         if(owned){
             itemDetail.equipLabel.text=EquipmentRules.Equipped(d,def.Slot)==id?"Unequip":"Equip";
             itemDetail.equip.interactable=service.EquipmentUnlocked;
@@ -210,6 +233,17 @@ public sealed class EquipmentPageUI : MonoBehaviour
         }
         itemDetail.upgrade.GetComponent<EquipmentUpgradeFeedback>().SetPreview($"+{EquipmentRules.Bonus(def,itemLevel+1)-EquipmentRules.Bonus(def,itemLevel):0.##} {(def.Slot==EquipmentSlot.Weapon?"ATK":def.Slot==EquipmentSlot.Body?"DEF":"ASPD")}");
         itemDetail.close.gameObject.SetActive(!hover);
+        float units = MobileDesignTokens.Units(itemDetail.transform);
+        if (!hover && units > 0)
+        {
+            foreach (var label in new[] { itemDetail.itemName, itemDetail.status, itemDetail.price, itemDetail.equipLabel })
+                MobileDesignTokens.MinimumFont(label, MobileDesignTokens.FontBody * units);
+            foreach (var button in new[] { itemDetail.equip, itemDetail.upgrade })
+            {
+                MobileDesignTokens.MinimumHeight((RectTransform)button.transform, MobileDesignTokens.PrimaryButtonHeight * units);
+                MobileDesignTokens.MinimumHitArea(button.targetGraphic, MobileDesignTokens.MinTouchTarget * units, 8 * units);
+            }
+        }
         if(hover){
             itemDetail.equip.gameObject.SetActive(false);itemDetail.upgrade.gameObject.SetActive(false);itemDetail.upgradeCaption.SetActive(false);
             itemDetail.status.text=hoverSource&&hoverSource.masteryReward?(owned?"Collected":service.ClaimEquipmentError(id)??"Ready to collect"):"";
@@ -224,7 +258,7 @@ public sealed class EquipmentPageUI : MonoBehaviour
         bool success=(await service.ClaimEquipmentAsync(def.Id)).Succeeded;
         if (!this || !isActiveAndEnabled) return;
         claimView.Show(service.EquipmentSnapshot,claimView.Boss,service.EquipmentUnlocked);
-        claimView.status.text=success?"Received "+def.Name+" · "+EquipmentRules.Effect(def,1):service.LastError;
+        claimView.status.text=success?"Received "+def.Name+" ï¿½ "+EquipmentRules.Effect(def,1):service.LastError;
         if(success)claimView.PlayCollected(slot);
         RefreshModalKeyboard(true);
     }
@@ -274,7 +308,12 @@ public sealed class EquipmentPageUI : MonoBehaviour
         bool success;
         try{success=(worn?await service.UnequipAsync(def.Slot):await service.EquipAsync(id,def.Slot)).Succeeded;}finally{commandPending=false;}
         if (!this || !isActiveAndEnabled) return;
-        if(success){Result(true);itemDetail.status.text=worn?"Unequipped.":"Equipped.";}
+        if(success){
+            if(def.Slot==EquipmentSlot.Weapon) PreviewWeapon(worn ? null : id);
+            if (MobileMainNavigation.UseAdaptiveLayout && (!itemDetail.isActiveAndEnabled || selected != id)) return;
+            Result(true);
+            itemDetail.status.text=worn?"Unequipped.":"Equipped.";
+        }
         else itemDetail.status.text=service.LastError;
     }
     async void AutoSelect(){
@@ -294,7 +333,14 @@ public sealed class EquipmentPageUI : MonoBehaviour
             inventory.autoSelectPowerDelta.text=mask==0?"":Delta(EquipmentRules.Calculate(current).Final.Power-EquipmentRules.Calculate(previous).Final.Power);
             inventory.autoSelectPowerDelta.transform.parent.gameObject.SetActive(mask!=0);
         }
+        if ((mask & (1 << (int)EquipmentSlot.Weapon)) != 0) PreviewWeapon(current.equippedWeaponId);
         if(mask!=0&&!UiMotion.Reduced)selectionFeedback=StartCoroutine(HighlightSelection(mask));
+    }
+    private void PreviewWeapon(string weapon)
+    {
+        if (!claimsOnly && MobileMainNavigation.UseAdaptiveLayout &&
+            TryGetComponent<EquipmentPortraitLayout>(out var mobile))
+            mobile.PreviewWeapon(weapon);
     }
     void ClearAutoSelectFeedback(){
         if(!inventory)return;
@@ -350,7 +396,13 @@ public sealed class EquipmentPageUI : MonoBehaviour
         var data=service.EquipmentSnapshot;
         if(data.equipment.Count>0){filter=0;Refresh();return;}
         if(!navigation)return;
-        if(!data.equipmentUnlocked){navigation.ShowPage(MainMenuPage.Dashboard);return;}
+        if (!data.equipmentUnlocked)
+        {
+            if (navigation.TryGetComponent<MobileMainNavigation>(out var mobile) && mobile.IsCompact)
+                mobile.OpenDailyRewards();
+            else navigation.ShowPage(MainMenuPage.Dashboard);
+            return;
+        }
         if(!service.CanAccess(ProgressionFeature.Boss)){navigation.ShowPage(MainMenuPage.Tasks);return;}
         int claim=ReadyClaimBoss(data);
         if(navigation.ShowPage(MainMenuPage.Boss)&&claim>0)navigation.pages[(int)MainMenuPage.Boss].GetComponent<EquipmentPageUI>().OpenClaim(claim);

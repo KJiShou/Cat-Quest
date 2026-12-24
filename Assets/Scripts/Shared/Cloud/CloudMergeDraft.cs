@@ -51,7 +51,7 @@ internal sealed class CloudMergeDraft
         result=mine;
         if(fields.Contains("title")) Text("Task title",mine.title,remote.title,100,value=>mine.title=value);
         if(fields.Contains("description")) Text("Description",mine.description,remote.description,500,value=>mine.description=value);
-        if(fields.Contains("difficulty")) Choice("Difficulty",mine.difficulty.ToString(),remote.difficulty.ToString(),
+        if(fields.Contains("difficulty")) Choice("Difficulty",TaskService.DifficultyName(mine.difficulty),TaskService.DifficultyName(remote.difficulty),
             ()=>mine.difficulty=remote.difficulty);
         if(fields.Any(IsSchedule)) Choice("Schedule",Schedule(mine),Schedule(remote),()=>{
             mine.scheduled=remote.scheduled;
@@ -109,9 +109,15 @@ internal sealed class CloudMergeDraft
         }
         var task=JsonUtility.FromJson<QuestTask>(json);
         var fields=conflict.fields??Array.Empty<string>();
+        // Keep unrelated fields out of the two short comparison columns.
+        if(fields.Length==1) {
+            if(fields[0]=="title") return task.title;
+            if(fields[0]=="description") return task.title+"\n"+task.description;
+            if(fields[0]=="difficulty") return task.title+"\n"+TaskService.DifficultyName(task.difficulty);
+        }
         if(fields.Any(f=>f.StartsWith("subtask ",StringComparison.Ordinal)))
             return task.title+"\n"+string.Join(", ",task.subtasks.Select(s=>s.title));
         if(fields.Any(IsSchedule)) return task.title+"\n"+Schedule(task);
-        return task.title+"\n"+task.description+"\n"+Schedule(task)+"   "+task.difficulty;
+        return task.title+"\n"+task.description+"\n"+Schedule(task)+"   "+TaskService.DifficultyName(task.difficulty);
     }
 }

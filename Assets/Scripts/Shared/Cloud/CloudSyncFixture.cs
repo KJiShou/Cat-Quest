@@ -91,7 +91,17 @@ public static partial class CloudSyncFixture
             var preview=await b.CompareCloudAsync();
             Check(preview.RequiresChoice && preview.Importable(false).Any(r=>r.id==mobileId),"import preview");
             await b.EnableCloudAsync(preview,false,true);
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            // Only a desktop client requests pet history. Simulate that peer on
+            // the local emulator and verify both mobile replicas pull its revision.
+            Check(!b.Bond.initialized && !b.CloudRefreshNeeded, "mobile waits for the desktop pet profile");
+            var peer = new CloudBinding();
+            peer.Accept(await wire.SendAsync(new CloudRequest {action="status"}));
+            var initialized = await wire.SendAsync(CloudRequest.Push("InitializePetBond", peer));
+            Check(initialized.accepted && initialized.epoch==peer.epoch, "desktop initialized this save");
+#else
             Check(!b.Bond.initialized && b.CloudRefreshNeeded, "legacy cloud profile requests history");
+#endif
             await Sync(b);
             await Sync(a);
             Check(a.Bond.initialized && a.Bond.Equals(b.Bond) && !b.CloudRefreshNeeded,
@@ -142,6 +152,10 @@ public static partial class CloudSyncFixture
             await Edit(a,"mine","B"); await Edit(b,"remote","B");
             await Sync(a); await Sync(b); await Sync(a);
             Check(a.CloudConflicts.Count==1,"same field retained");
+            var titleConflict=a.CloudConflicts.Single();
+            Check(CloudMergeDraft.Describe(titleConflict,titleConflict.original)=="A" &&
+                CloudMergeDraft.Describe(titleConflict,titleConflict.mine)=="remote" &&
+                CloudMergeDraft.Describe(titleConflict,titleConflict.remote)=="mine","title comparison shows only disputed values");
             await b.ResolveCloudAsync(b.CloudConflicts.Single(),"mine");
             await Sync(a);
             Check(Success(await a.GetTaskAsync(id)).title=="remote" && !a.CloudConflicts.Any(),"manual resolve");
@@ -206,19 +220,27 @@ public static partial class CloudSyncFixture
             Check(a.Tickets==0,"older response cannot rewind a confirmed draw");
             await Sync(b);
             Check(a.Tickets==0 && b.Tickets==0 && receipt.drops.Length==1,"server draw");
-            await a.ChangeCloudZoneAsync("UTC+08:00"); await Sync(b);
-            Check(b.CloudZone=="UTC+08:00","shared time zone");
-            // Emulate a suspended phone waking the morning after timer expiry.
-            clock.Now=DateTime.UtcNow.Date.AddDays(-2).AddHours(15).AddMinutes(30);
+            // Run this historical countdown in the original account zone.
+            // A later zone change must not change the date of an earlier reward.
+            clock.Now=DateTime.UtcNow.Date.AddDays(-3).AddHours(12);
+            clock.Now+=a.LocalNow.Date.AddHours(23).AddMinutes(30)-a.LocalNow;
             var beforeMidnight=TaskService.DateKey(a.LocalNow);
             var timer=Success(await a.BeginFocusAsync());
             clock.Now=clock.Now.AddHours(10);
+            Check(TaskService.DateKey(a.LocalNow)!=beforeMidnight,"phone wakes on a later date");
             var delayed=Success(await a.FinishFocusAsync(timer,1500,false));
             Check(delayed.rewardDay==beforeMidnight && delayed.tickets==0,"pending timer day");
             await Sync(a); await Sync(b);
             var settled=Success(await b.FocusReceiptAsync(timer));
             Check(settled.rewardDay==beforeMidnight && settled.tickets==1,"timer expiry day survives late delivery");
-            clock.Now=DateTime.UtcNow.AddHours(-1);
+            await a.ChangeCloudZoneAsync("UTC+08:00"); await Sync(b);
+            Check(b.CloudZone=="UTC+08:00","shared time zone");
+            // Anchor new events to the emulator after the zone change, including
+            // on a device whose own calendar date differs from the account's.
+            var current=await wire.SendAsync(new CloudRequest {action="status"});
+            clock.Now=DateTime.Parse(current.serverUtc,System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind).ToUniversalTime();
+            Check(a.LocalNow==clock.Now.AddHours(8) && b.LocalNow==a.LocalNow,"devices use the new account date");
             await b.PauseCloudAsync();
             calls=wire.Requests;
             await b.CloseAsync(); b=await Open("phone");

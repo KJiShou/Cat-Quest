@@ -2,7 +2,7 @@
 
 [English](CLOUD_SYNC.md) | [简体中文](CLOUD_SYNC.zh-CN.md) · [Google accounts and public rankings](SETUP.md)
 
-Open **Settings → Account → Cloud sync**, sign in with Google and redeem one Developer Code. The entitlement belongs to the Firebase UID. Other devices using that account can turn on their own sync switch. Every device starts with sync off. This version has no RM10 checkout.
+On a phone, open **Settings → Cloud sync**. On desktop, open **Settings → Account → Cloud sync**. Sign in with Google and redeem one Developer Code. The entitlement belongs to the Firebase UID. Other devices using that account can turn on their own sync switch. Every device starts with sync off. This version has no RM10 checkout.
 
 ## Player experience
 
@@ -14,7 +14,8 @@ If another device replaces the primary save while this one is offline, open **Re
 
 - Shared data includes tasks, recurrence, occurrences, history, daily rewards, focus, currency, inventory, upgrades, chests, battles, tutorial and mail state. Device preferences, account credentials, notification settings and public leaderboard consent stay local.
 - Offline task edits, completions and focus records use a transactional SQLite outbox. The service settles rewards for the actual completion date in the account time zone. Purchases, claims, upgrades and battles require connectivity. Finish active sessions and settle pending changes before turning off sync.
-- Independent fields merge automatically. Resolve competing edits in **Review edits** by choosing a version or merging fields. Deletion plus completion keeps the task deleted and records one result. One online timer is shared. Offline focus intervals are deduplicated in UTC.
+- Independent fields merge automatically. If both devices edit the same field, choose a version or merge the edits in **Review edits**. On a phone, **Review conflicting edits** in task details opens that task's two versions. **Settings → Review sync → Review edits** also includes conflicts for deleted tasks. Other tasks keep syncing while you decide.
+- Deletion plus completion keeps the task deleted and records one result. One online timer is shared. Offline focus intervals are deduplicated in UTC.
 - The initial device zone becomes the account zone. A fixed offset is used for unknown system identifiers. Use **Time zone** to choose an IANA zone such as `America/New_York` for daylight saving changes or an offset such as `UTC+08:00`.
 
 ## Desktop pet bond
@@ -32,7 +33,7 @@ Use the [account guide](SETUP.md) for Firebase Authentication with Google and fo
 | Platform | Google identity setup | Session storage |
 | --- | --- | --- |
 | Windows / macOS | Desktop OAuth ID and system browser PKCE. Only use the desktop client's own secret if required. | Windows Credential Manager / Keychain |
-| Android | Register package name and all signing certificate SHA-1s. Supply the Web OAuth ID in `googleWebClientId`. The Unity Gradle callback adds [Credential Manager](https://developer.android.com/identity/sign-in/credential-manager-siwg). | Android Keystore protects the refresh token |
+| Android | The release uses `com.kjishou.catquest.mobile`, local development uses `com.kjishou.catquest`, and emulator checks use `com.catquest.cloudtest`. Register SHA-1 and SHA-256 for the signing certificate of each installed build that connects to Firebase. Check the Play App Signing certificate separately when applicable. Supply the same project's Web OAuth ID in `googleWebClientId`. The Unity Gradle callback adds [Credential Manager](https://developer.android.com/identity/sign-in/credential-manager-siwg). | Android Keystore protects the refresh token |
 | iOS | Supply `googleIosClientId` for the correct bundle ID and `googleWebClientId`. The Unity Xcode callback configures [Google Sign-In](https://developers.google.com/identity/sign-in/ios/start-integrating), its URL scheme and client IDs. | Keychain |
 
 Use one Google/Firebase project per environment. Keep administrator credentials, Web client secrets and plaintext codes outside the app and repository.

@@ -29,6 +29,7 @@ public sealed class CharacterHomePreview : MonoBehaviour
     public Animator CharacterAnimator => character ? character.GetComponent<Animator>() : null;
     public bool showSceneBackground;
     [Min(.1f)] public float backgroundOrthographicSize = 6.7f;
+    [SerializeField, Min(1)] private int maximumRenderHeight = 720;
     private GameObject ownedStage;
     private Image placeholder;
     private RectTransform layoutImage, layoutStage;
@@ -55,6 +56,13 @@ public sealed class CharacterHomePreview : MonoBehaviour
     }
     private static readonly Dictionary<Camera, CameraBinding> sharedCameras = new Dictionary<Camera, CameraBinding>();
     private CameraBinding cameraBinding;
+
+    internal void BindSharedStageFrom(CharacterHomePreview source)
+    {
+        previewCamera = source.previewCamera;
+        character = source.character;
+        previewLighting = source.previewLighting;
+    }
 
     private void OnEnable()
     {
@@ -199,7 +207,7 @@ public sealed class CharacterHomePreview : MonoBehaviour
         var rect = view.rectTransform.rect;
         if (rect.width <= 0 || rect.height <= 0) return;
         float aspect = rect.width / rect.height;
-        var pixels = PreviewPixels.For(view, 720);
+        var pixels = PreviewPixels.For(view, Mathf.Max(1, maximumRenderHeight));
         int width = pixels.x, height = pixels.y;
         if (resizeGate.Ready(texture,pixels))
         {

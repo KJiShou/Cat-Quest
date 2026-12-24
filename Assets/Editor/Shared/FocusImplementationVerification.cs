@@ -27,7 +27,7 @@ using UnityEngine;
     {
         if(EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode || !File.Exists("Temp/verify-focus-implementation.request"))return;
         File.Delete("Temp/verify-focus-implementation.request");
-        try { Run();File.WriteAllText("Temp/verify-focus-implementation.result","PASS " + DateTime.UtcNow.ToString("o") + " | Unity " + Application.unityVersion + ": level-scaled rewards, fixed time limits, frozen session level, early/cap/retry/reload regressions; 25 boundary/custom duration combinations, early/cancel, save retry, daily caps, quest snapshot, invalid options, legacy save, duplicate settlement, notification success/retry/disable/failure/reload/manual actions, and existing reward/dashboard checks."); }
+        try { Run();File.WriteAllText("Temp/verify-focus-implementation.result","PASS " + DateTime.UtcNow.ToString("o") + " | Unity " + Application.unityVersion + ": level-scaled rewards, fixed time limits, frozen session level, early/cap/retry/reload regressions, early finish without Rest; 25 boundary/custom duration combinations, early/cancel, save retry, daily caps, quest snapshot, invalid options, legacy save, duplicate settlement, notification success/retry/disable/failure/reload/manual actions, and existing reward/dashboard checks."); }
         catch(Exception e) { File.WriteAllText("Temp/verify-focus-implementation.result",e.ToString());Debug.LogException(e); }
     }
     static void Check(bool ok,string error) { if(!ok)throw new Exception(error); }
@@ -35,6 +35,7 @@ using UnityEngine;
     public static void Run()
     {
         VerifyFailureFeedbackState();
+        VerifyEarlyFinishWithoutRest();
         {
             var store = new Store(); var service = Service(store); var focus = new FocusController(service);
             Check(service.SaveTag(null, "Focus test tag", out var tag), service.LastError);
@@ -137,6 +138,32 @@ using UnityEngine;
         store.fail = false;
         Check(focus.RetrySettlement() && focus.Phase == FocusPhase.Interrupted && string.IsNullOrEmpty(focus.ErrorMessage)
             && store.Data.experience == savedExperience, "Cancellation retry changed rewards or retained an error");
+    }
+
+    static void VerifyEarlyFinishWithoutRest()
+    {
+        var store = new Store();
+        var service = Service(store);
+        var focus = new FocusController(service);
+        Check(focus.Start(new FocusSessionOptions { focusMinutes = 5 }), "Could not start Pomodoro");
+        for (int i = 0; i < 120; i++) focus.Advance(1);
+
+        store.fail = true;
+        Check(!focus.EndEarlyAsync(skipRestAfterSave: true).GetAwaiter().GetResult() &&
+            focus.Phase == FocusPhase.Saving && store.Data.experience == 100,
+            "Failed early save finished or granted rewards");
+        store.fail = false;
+        Check(focus.RetrySettlement() && focus.Phase == FocusPhase.Finished &&
+            focus.LastResult.status == FocusSessionStatus.EndedEarly &&
+            service.TodayRewards.focusMinutes == 2 && store.Data.experience == 101,
+            "Retried early finish did not skip Rest or preserve earned rewards");
+        Check(!focus.RetrySettlement() && store.Data.experience == 101,
+            "Duplicate retry awarded the early finish twice");
+
+        Check(focus.Start(new FocusSessionOptions { focusMinutes = 1, restMinutes = 5 }), "Could not restart Focus");
+        for (int i = 0; i < 60; i++) focus.Advance(1);
+        Check(focus.Phase == FocusPhase.Resting && focus.RemainingSeconds == 300,
+            "Skipping Rest affected a later natural completion");
     }
 
     static void VerifyLevelRewards()

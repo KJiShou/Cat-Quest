@@ -54,7 +54,18 @@ public partial class TaskSystemUI : MonoBehaviour
         var tick = row ? row.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Tick") : null;
         return tick ? tick.parent as RectTransform : row;
     }
-    public RectTransform TutorialAddTarget => quickInput ? quickInput.transform as RectTransform : listContent.Cast<Transform>().FirstOrDefault(t => t.gameObject.activeInHierarchy && t.name == "AddTask") as RectTransform;
+    public RectTransform TutorialAddTarget
+    {
+        get
+        {
+            // Save and the input are siblings. Both need to be inside the touch spotlight.
+            if (quickInput) return (RectTransform)(PhoneListActive ? quickInput.transform.parent : quickInput.transform);
+            if (PhoneListActive) return (RectTransform)phoneControls.add.transform;
+            return listContent.Cast<Transform>().FirstOrDefault(t => t.gameObject.activeInHierarchy && t.name == "AddTask") as RectTransform;
+        }
+    }
+    internal RectTransform TutorialSearchTarget => (RectTransform)(PhoneListActive ? phoneControls.searchToggle.transform : search.transform);
+    internal RectTransform TutorialMoreTarget => (RectTransform)(PhoneListActive ? phoneControls.more.transform : tabButtons[4].transform);
     public Sprite roundedSprite;
     public Sprite tagTintSprite;
     public TMP_FontAsset font;
@@ -87,6 +98,15 @@ public partial class TaskSystemUI : MonoBehaviour
     private string savedDraftState;
     private int draftRevision;
     private SqlitePlayerService.EditSnapshot editSnapshot;
+    private RectTransform taskListPanel;
+    private GameObject taskTabsHeader;
+    private float mobileSearchUnits;
+    private MobileMainNavigation mobileNavigation;
+    private PhoneTaskControls phoneControls;
+    public bool PhoneListActive => isActiveAndEnabled && phoneControls && phoneControls.Active;
+    private bool compactTaskLayout;
+    private bool taskViewReady;
+    private const float SinglePaneMaxWidth = 1040f;
     private sealed class BrowseState
     {
         public string search = "", selected;
@@ -111,6 +131,17 @@ public partial class TaskSystemUI : MonoBehaviour
         ui = new TaskUIBuilder(font, roundedSprite);
         TaskUIBuilder.Clear(listContent);
         rows = new TaskListViewport(listContent);
+        if (MobileMainNavigation.UseAdaptiveLayout)
+        {
+            var listScroll = listContent.GetComponentInParent<ScrollRect>(true);
+            if (listScroll) taskListPanel = listScroll.transform.parent as RectTransform;
+            taskTabsHeader = tabBar.parent.gameObject;
+            mobileNavigation = GetComponentInParent<MobileMainNavigation>();
+            float units = MobileDesignTokens.Units(listContent);
+            var listLayout = listContent.GetComponent<VerticalLayoutGroup>();
+            if (listLayout) listLayout.spacing = Mathf.Max(listLayout.spacing, MobileDesignTokens.TouchBuffer * units);
+
+        }
         var manager = GameDataManager.EnsureInstance();
         Service = manager.Service;
         Service.RecordsChanged += RefreshRecords;
@@ -122,7 +153,7 @@ public partial class TaskSystemUI : MonoBehaviour
                 if(child!=tabButtons[i]) { child.onClick.RemoveAllListeners(); child.onClick.AddListener(()=>SelectTab((TaskTab)index)); }
         }
         search.textComponent.fontSize=16; search.textComponent.enableAutoSizing=false;
-        if(search.placeholder is TMP_Text hint) { hint.fontSize=16; hint.enableAutoSizing=false; }
+        if(search.placeholder is TMP_Text hint) { hint.fontSize=search.textComponent.fontSize; hint.enableAutoSizing=false; }
         search.SetTextWithoutNotify("");
         TaskUIBuilder.BlueCaret(search);
         search.onValueChanged.AddListener(_ => Refresh());
@@ -130,8 +161,8 @@ public partial class TaskSystemUI : MonoBehaviour
         foreach(var child in filterButton.GetComponentsInChildren<Button>(true))
             if(child!=filterButton) { child.onClick.RemoveAllListeners(); child.onClick.AddListener(ShowFilters); }
         editor.transform.Find("Footer/Actions/SaveChangesButton").GetComponent<Button>().onClick.AddListener(SaveDraft);
-        editor.transform.Find("Footer/Actions/CancelButton").GetComponent<Button>().onClick.AddListener(CancelDraft);
-        editor.transform.Find("Header/Close").GetComponent<Button>().onClick.AddListener(CancelDraft);
+        editor.transform.Find("Footer/Actions/CancelButton").GetComponent<Button>().onClick.AddListener(RequestCancelDraft);
+        editor.transform.Find("Header/Close").GetComponent<Button>().onClick.AddListener(RequestCancelDraft);
         BuildDetails(); BuildModal();
         editor.gameObject.SetActive(false); detailsRoot.gameObject.SetActive(false);
         var ready = await manager.Ready;
@@ -139,19 +170,35 @@ public partial class TaskSystemUI : MonoBehaviour
         if (!ready.Succeeded) { Notify(manager.LoadNotice, true); return; }
         CurrentTab = Service.Settings.DefaultTaskTab;
         if (calendar) calendar.Initialize(this); else Refresh();
+        taskViewReady = true;
         if (!string.IsNullOrEmpty(manager.LoadNotice)) Notify(manager.LoadNotice, true);
         else if (!string.IsNullOrEmpty(Service.LastError)) Notify(Service.LastError, true);
     }
     private void Update()
     {
         if (Service == null || !Service.IsReady || details == null) return;
-        if(Input.GetMouseButtonDown(0) && EventSystem.current)
+        if (phoneControls && phoneControls.MenuOpen && UiInput.BackPressed)
+        {
+            phoneControls.CloseMenu(true);
+            return;
+        }
+#if UNITY_ANDROID && !UNITY_EDITOR
+        if (UiInput.BackPressed && (!mobileNavigation || !mobileNavigation.IsMoreOpen)
+            && !TouchScreenKeyboard.visible && TaskDialogKeyboard.LastDismissFrame != Time.frameCount)
+        {
+            if (filters && filters.gameObject.activeInHierarchy) filters.Dismiss();
+            else if (ContextOpen) CloseTaskContext();
+            else if (!(editing && editor.DismissMobileSelection())) ReturnToTaskList();
+        }
+#endif
+        if (EventSystem.current && UiInput.TryGetPrimaryPress(out var position))
         {
             outsideClickHits.Clear();
-            EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position=Input.mousePosition },outsideClickHits);
+            EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = position }, outsideClickHits);
             CaptureOutsideClick(outsideClickHits.Count>0 ? outsideClickHits[0].gameObject.transform : null);
         }
-        if(quickInput && !ContextOpen && !refocusQuick && Input.GetKeyDown(KeyCode.Escape)) CancelQuickAdd();
+        if(quickInput && !ContextOpen && !refocusQuick && UiInput.BackPressed
+            && !(PhoneListActive && TutorialOwnsInput)) CancelQuickAdd();
         if (Time.unscaledTime >= nextClockCheck)
         {
             nextClockCheck = Time.unscaledTime + 1;
@@ -171,9 +218,11 @@ public partial class TaskSystemUI : MonoBehaviour
         return true;
     }
     // A navigation request must not silently overwrite the editor's isolated draft.
-    // Explicit Cancel remains an intentional discard; Save still owns validation/persistence.
+    // Save still owns validation and persistence.
     public bool PrepareToDiscardDraft(Action continueNavigation)
     {
+        // Back during an in-flight save must not leave a discard prompt over the saved task.
+        if (editing && savingDraft) return false;
         if(!editing || savedDraftState == ReadDraftState()) return true;
         if(confirmation.Root.activeSelf) return false;
         int revision=draftRevision;
@@ -192,7 +241,11 @@ public partial class TaskSystemUI : MonoBehaviour
     }
     private void OnApplicationFocus(bool focus)
     {
-        if (!focus) CloseTaskContext();
+        if (!focus)
+        {
+            CloseTaskContext();
+            if (phoneControls) phoneControls.CloseMenu(false);
+        }
         else nextClockCheck = 0;
     }
     private void OnDestroy() { if (contextMenu) Destroy(contextMenu.gameObject); if (Service != null) Service.RecordsChanged -= RefreshRecords; if(filters) Destroy(filters.gameObject); if(resultNotice) Destroy(resultNotice.gameObject); if(confirmation?.Root) Destroy(confirmation.Root); }
@@ -203,6 +256,7 @@ public partial class TaskSystemUI : MonoBehaviour
     }
     private void LateUpdate()
     {
+        if (MobileMainNavigation.UseAdaptiveLayout) ApplyCompactTaskLayout();
         if (pendingQuickBlur)
         {
             var selected = EventSystem.current ? EventSystem.current.currentSelectedGameObject : null;
@@ -224,8 +278,89 @@ public partial class TaskSystemUI : MonoBehaviour
         if (pendingRefresh) { pendingRefresh=false; Refresh(); }
         if(refocusQuick && quickInput) { refocusQuick=false; quickInput.Select(); quickInput.ActivateInputField(); }
     }
+    private void ApplyCompactTaskLayout()
+    {
+        if (!taskListPanel || !detailsRoot || taskListPanel.parent != detailsRoot.parent) return;
+        float units = MobileDesignTokens.Units(search.transform);
+        bool scaleChanged = units > 0 && !Mathf.Approximately(units, mobileSearchUnits);
+        if (scaleChanged)
+        {
+            mobileSearchUnits = units;
+            float height = MobileDesignTokens.MinTouchTarget * units;
+            MobileDesignTokens.MinimumHeight((RectTransform)search.transform, height);
+            MobileDesignTokens.MinimumHeight((RectTransform)filterButton.transform, height);
+            if (search.textViewport)
+                TaskUIBuilder.Stretch(search.textViewport, 24 * units, 6 * units, 2 * units, 2 * units);
+            MobileDesignTokens.MinimumFont(search.textComponent, MobileDesignTokens.FontBody * units);
+            if (search.placeholder is TMP_Text hint)
+            {
+                hint.text = "Search";
+                MobileDesignTokens.MinimumFont(hint, MobileDesignTokens.FontBody * units);
+            }
+        }
+
+        var panes = (RectTransform)taskListPanel.parent;
+        compactTaskLayout = mobileNavigation
+            ? mobileNavigation.IsCompact
+            : panes.rect.width > 0 && panes.rect.width <= SinglePaneMaxWidth;
+        bool calendarActive = calendar && calendar.Active;
+        bool showList = !compactTaskLayout || (!editing && !detailsRoot.gameObject.activeSelf);
+        if (taskListPanel.gameObject.activeSelf != showList)
+        {
+            taskListPanel.gameObject.SetActive(showList);
+            // The virtual list skips binding while hidden behind a detail pane.
+            // Its scroll offset can be unchanged even when the last task is gone.
+            if (showList && !calendarActive) rows?.Update(true);
+        }
+        bool phone = mobileNavigation && mobileNavigation.IsCompact;
+        if (phone && !phoneControls)
+        {
+            var prefab = Resources.Load<PhoneTaskControls>("UI/PhoneTaskControls");
+            phoneControls = Instantiate(prefab,taskListPanel);
+            TaskUIBuilder.Stretch((RectTransform)phoneControls.transform);
+            phoneControls.Bind(this);
+        }
+        bool changed = phoneControls && phoneControls.Active != phone;
+        if (phoneControls) phoneControls.Present(phone, units, showList && !calendarActive);
+        if (phone && quickInput && (changed || scaleChanged)) LayoutPhoneQuickAdd(units);
+        bool showTabs = showList && !calendarActive && !(phoneControls && phoneControls.TypingQuickTitle);
+        if (taskTabsHeader && taskTabsHeader.activeSelf != showTabs) taskTabsHeader.SetActive(showTabs);
+        if ((changed || scaleChanged) && Service != null && Service.IsReady) Refresh();
+    }
+
+    internal System.Collections.IEnumerator OpenTodayWhenReady(string key, bool create)
+    {
+        // Start initializes the editor and calendar only on the first visit.
+        while (isActiveAndEnabled && !taskViewReady && (Service == null || Service.IsReady)) yield return null;
+        if (!isActiveAndEnabled || !taskViewReady || editing || HasTaskModal) yield break;
+        if (calendar && calendar.Active)
+        {
+            if (calendar.DrawerOpen) calendar.CloseDrawer();
+            calendar.SetMode(TaskDisplayMode.List);
+        }
+        SelectTab(TaskTab.Today);
+        SelectedKey = null;
+        detailsRoot.gameObject.SetActive(false);
+        if (create) OpenDraft(NewQuickDraft(), Array.Empty<string>(), "Add Task");
+        else if (!string.IsNullOrEmpty(key)) SelectTask(key);
+        else Refresh();
+    }
+
+    public void ReturnToTaskList()
+    {
+        if (!compactTaskLayout || HasTaskModal || TouchScreenKeyboard.visible
+            || quickInput || (calendar && calendar.Active)) return;
+        if (!PrepareToDiscardDraft(ReturnToTaskList)) return;
+        if (editing) CancelDraft();
+        if (SelectedKey == null) return;
+        SelectedKey = null;
+        Refresh();
+    }
+
     private void CaptureOutsideClick(Transform target)
     {
+        if (phoneControls && phoneControls.MenuOpen && (!target || !target.IsChildOf(phoneControls.backdrop.transform)))
+            phoneControls.CloseMenu(false);
         if(ContextOpen || (calendar && calendar.Active) || editing || SelectedKey==null || !detailsRoot.gameObject.activeInHierarchy
             || (filters && filters.gameObject.activeSelf) || confirmation.Root.activeSelf) return;
         // Global navigation and Settings preserve the task the user was viewing.
@@ -261,6 +396,8 @@ public partial class TaskSystemUI : MonoBehaviour
     }
     public void SelectTab(TaskTab tab)
     {
+        if(phoneControls) phoneControls.CloseMenu(false);
+        if (PhoneListActive && CurrentTab != tab) DismissListNotice();
         if(!Enum.IsDefined(typeof(TaskTab),tab)) return;
         if(!CommitQuickAdd(false,()=>SelectTab(tab))) return;
         if(!PrepareToDiscardDraft(()=>SelectTab(tab))) return;
@@ -310,10 +447,12 @@ public partial class TaskSystemUI : MonoBehaviour
         {
             int count = data.counts[i];
             tabCounts[i].text=count.ToString(); tabCounts[i].color=Color.white;
-            tabCounts[i].transform.parent.gameObject.SetActive(i<3);
+            tabCounts[i].transform.parent.gameObject.SetActive(i<3 && !PhoneListActive);
         }
         fishCoins.text=data.fishCoins.ToString(); tickets.text=data.tickets.ToString();
-        listHeading.text=new[]{"Today's Tasks","Daily Tasks","Todo","Tags","History"}[(int)CurrentTab];
+        listHeading.text = PhoneListActive && (int)CurrentTab < 3
+            ? data.rows.Count + (data.rows.Count == 1 ? " task" : " tasks")
+            : new[]{"Today's Tasks","Daily Tasks","Todo","Tags","History"}[(int)CurrentTab];
         if(CurrentTab == TaskTab.History) {
             string filter=search.text+"\n"+difficultyFilter+"\n"+string.Join(",",tagFilters.OrderBy(x=>x));
             if(historyFilter!=filter) {historyFilter=filter;historyCursor=null;historyPrevious.Clear();pendingScrollOffset=0;}
@@ -335,17 +474,32 @@ public partial class TaskSystemUI : MonoBehaviour
         if (!addRow) {
             addRow = Instantiate(addTaskTemplate, listContent); addRow.name = "AddTask";
             var button = addRow.GetComponent<Button>() ?? addRow.AddComponent<Button>();
+            var row = (RectTransform)addRow.transform;
+            MobileDesignTokens.MinimumHeight(row, MobileDesignTokens.ListRowHeight * MobileDesignTokens.Units(row));
             button.onClick.RemoveAllListeners(); button.onClick.AddListener(BeginAdd);
         }
-        bool showAdd = CurrentTab != TaskTab.History && !quickInput;
+        bool showAdd = !PhoneListActive && CurrentTab != TaskTab.History && !quickInput;
         addRow.SetActive(showAdd);
         if (quickInput) quickInput.transform.parent.SetAsFirstSibling();
         else if (showAdd) addRow.transform.SetAsFirstSibling();
-        rows.Begin(quickInput || showAdd ? 1 : 0, quickInput ? 80 : showAdd ? LayoutUtility.GetPreferredHeight((RectTransform)addRow.transform) : 0);
-        if(visible.Count==0 && !quickInput) {
-            string message = CurrentTab==TaskTab.History ? "No completed tasks yet." : "No tasks here. Add a task or adjust your filters.";
-            rows.Add("empty","empty",28,()=>ui.Text(listContent,message,20,new Color32(123,145,171,255)).gameObject,
-                go=>go.GetComponent<TMP_Text>().text=message);
+        rows.Begin(quickInput || showAdd ? 1 : 0, quickInput ? LayoutUtility.GetPreferredHeight((RectTransform)quickInput.transform.parent) : showAdd ? LayoutUtility.GetPreferredHeight((RectTransform)addRow.transform) : 0);
+        if (visible.Count == 0 && !quickInput)
+        {
+            if (PhoneListActive)
+            {
+                float u = MobileDesignTokens.Units(listContent);
+                bool filtered = !string.IsNullOrWhiteSpace(search.text) || difficultyFilter.HasValue || tagFilters.Count > 0;
+                bool caughtUp = CurrentTab == TaskTab.Today && Service.DailyGoalProgress(DailyRewardGoal.FirstQuest) > 0;
+                rows.Add("empty", "phoneEmpty", PhoneTaskEmptyState.Height * u,
+                    () => Instantiate(phoneControls.emptyTemplate, listContent).gameObject,
+                    go => go.GetComponent<PhoneTaskEmptyState>().Bind(CurrentTab, filtered, caughtUp, u, () => EmptyAction(filtered)));
+            }
+            else
+            {
+                string message = CurrentTab == TaskTab.History ? "No completed tasks yet." : "No tasks here. Add a task or adjust your filters.";
+                rows.Add("empty", "empty", 28, () => ui.Text(listContent, message, 20, new Color32(123,145,171,255)).gameObject,
+                    go => go.GetComponent<TMP_Text>().text = message);
+            }
         }
         if(CurrentTab==TaskTab.Todo) RenderDateGroups();
         else if(CurrentTab==TaskTab.Tags) RenderTagGroups(data.tags);
@@ -372,7 +526,12 @@ public partial class TaskSystemUI : MonoBehaviour
         for(int i=0;i<5;i++) {
             bool active=i==(int)CurrentTab;
             Color color=active?TaskUIBuilder.Blue:new Color32(121,143,173,255);
-            tabLabels[i].color=color;tabFocus[i].SetActive(active);
+            if (PhoneListActive)
+            {
+                color = active ? Color.white : MobileTheme.Muted;
+                tabButtons[i].image.color = active ? MobileTheme.Navy : Color.clear;
+            }
+            tabLabels[i].color=color;tabFocus[i].SetActive(active && !PhoneListActive);
             tabButtons[i].transform.Find("Icon").GetComponent<Image>().color=color;
             var badge=tabCounts[i].transform.parent.GetComponent<Image>();if(badge)badge.color=color;
             foreach(var button in tabButtons[i].GetComponentsInChildren<Button>(true))button.transition=Selectable.Transition.None;
@@ -390,44 +549,65 @@ public partial class TaskSystemUI : MonoBehaviour
             });
         });
     }
+    private float TaskRowHeight => Mathf.Max(80, (PhoneListActive ? 76 : MobileDesignTokens.ListRowHeight) * MobileDesignTokens.Units(listContent));
+
     private void RenderRow(TaskView view)
     {
-        rows.Add("task/"+rowGroup+"/"+view.Key, "task", 80, ()=>Instantiate(taskRowTemplate,listContent), row=>BindTaskRow(row,view));
+        string kind = PhoneListActive ? "phoneTask" : "task";
+        var template = PhoneListActive ? phoneControls.rowTemplate : taskRowTemplate;
+        rows.Add(kind+"/"+rowGroup+"/"+view.Key, kind, TaskRowHeight, ()=>Instantiate(template,listContent), row=>BindTaskRow(row,view));
     }
     private void BindTaskRow(GameObject row, TaskView view)
     {
         row.name="Task_"+view.Key; row.SetActive(true);
-        var rect=row.GetComponent<RectTransform>(); TaskUIBuilder.Height(rect,80); TaskUIBuilder.Flex(rect);
+        var rect=row.GetComponent<RectTransform>(); TaskUIBuilder.Height(rect,TaskRowHeight); TaskUIBuilder.Flex(rect);
         var bindings=TaskRowBindings.For(row);
+        bindings.ApplyMobileSizing();
         var title=bindings.title; title.text=view.task.title;
         title.textWrappingMode=TextWrappingModes.NoWrap; title.overflowMode=TextOverflowModes.Ellipsis;
         TaskUIBuilder.Flex(title.transform.parent);
-        var date=bindings.schedule; date.text=ScheduleText(view);
+        var date=bindings.schedule;
+        date.text = PhoneListActive && view.IsHistory && DateTime.TryParse(view.history.completedUtc, out var completed)
+            ? completed.ToLocalTime().ToString("d MMM yy, HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+            : PhoneListActive && view.tagNames.Count > 0 ? ScheduleText(view, true) : ScheduleText(view);
         date.color=Service.IsOverdue(view) ? TaskUIBuilder.Overdue : TaskUIBuilder.ScheduleInk;
         SpaceSchedule(date);
         var difficulty=bindings.difficulty;
         TaskUIBuilder.DifficultyBadge(difficulty,view.task.difficulty,editor.difficultySprites);
+        float phoneUnits = PhoneListActive ? MobileDesignTokens.Units(row.transform) : 0;
+        if (phoneUnits > 0) bindings.FitPhoneRow(phoneUnits, view.Completed);
         var reward=Service.PreviewReward(view);
         // DashboardTask's authored second numeric label belongs to the EXP icon.
-        if (bindings.fish) bindings.fish.text=reward.fishCoins.ToString();
-        if (bindings.experience) bindings.experience.text=reward.experience.ToString();
+        string prefix = PhoneListActive && (view.IsHistory || (view.Completed && view.occurrence.rewardGranted)) ? "+" : "";
+        if (bindings.fish) bindings.fish.text=prefix+reward.fishCoins;
+        if (bindings.experience) bindings.experience.text=prefix+reward.experience;
+        if (MobileMainNavigation.UseAdaptiveLayout && !PhoneListActive)
+        {
+            var titleColumn = (RectTransform)title.transform.parent;
+            titleColumn.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,TaskRowHeight);
+            TaskUIBuilder.Height(title.rectTransform, Mathf.Ceil(title.GetPreferredValues(title.text).y));
+            FitRewardWidth(bindings.fish);
+            FitRewardWidth(bindings.experience);
+        }
         var tags=bindings.tags;
         var secondTag = tags.parent.Find("Tag_1");
         var moreTags = tags.parent.Find("MoreTags");
-        if(secondTag) secondTag.gameObject.SetActive(view.tagNames.Count > 1);
-        if(moreTags) moreTags.gameObject.SetActive(view.tagNames.Count > 2);
-        for (int i=0;i<Math.Min(2,view.tagNames.Count);i++)
+        bool compactTags = phoneUnits > 0;
+        if(secondTag) secondTag.gameObject.SetActive(!compactTags && view.tagNames.Count > 1);
+        if(moreTags) moreTags.gameObject.SetActive(!compactTags && view.tagNames.Count > 2);
+        for (int i=0;i<Math.Min(compactTags ? 1 : 2,view.tagNames.Count);i++)
         {
             var chip=i==0 ? tags.gameObject : secondTag ? secondTag.gameObject : Instantiate(tags.gameObject,tags.parent);
             chip.SetActive(true);
             if(i>0) { chip.name="Tag_"+i; chip.transform.SetSiblingIndex(tags.GetSiblingIndex()+i); }
-            TaskUIBuilder.LayoutTag(chip,view.tagNames[i],15,28);
+            string name = compactTags && view.tagNames.Count > 1 ? $"{view.tagNames.Count} tags" : view.tagNames[i];
+            TaskUIBuilder.LayoutTag(chip,name, compactTags ? 12*phoneUnits : 15, compactTags ? 21*phoneUnits : 28);
             var chipSize=chip.GetComponent<LayoutElement>();
-            chipSize.minWidth=chipSize.preferredWidth=Mathf.Min(140,chipSize.preferredWidth);
+            chipSize.minWidth=chipSize.preferredWidth=Mathf.Min(compactTags ? 54*phoneUnits : 140,chipSize.preferredWidth);
             chip.GetComponentInChildren<TMP_Text>().overflowMode=TextOverflowModes.Ellipsis;
             TagColors.Apply(chip,view.tagColors!=null && i<view.tagColors.Count ? view.tagColors[i] : TagColors.DefaultHex,tagTintSprite);
         }
-        if(view.tagNames.Count>2)
+        if(!compactTags && view.tagNames.Count>2)
         {
             var extra=moreTags ? moreTags.gameObject : Instantiate(tags.gameObject,tags.parent); extra.name="MoreTags";
             extra.SetActive(true);
@@ -462,7 +642,15 @@ public partial class TaskSystemUI : MonoBehaviour
         BindTaskContext(row,view); BindTaskContext(checkbox.gameObject,view);
         var background=row.GetComponent<Image>(); if(background) background.color=view.Key==SelectedKey ? new Color32(179,235,255,255) : Color.white;
     }
-    private string ScheduleText(TaskView view)
+    static void FitRewardWidth(TMP_Text label)
+    {
+        if (!label) return;
+        var layout = label.GetComponent<LayoutElement>();
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+        layout.minWidth = layout.preferredWidth = Mathf.Max(37, Mathf.Ceil(label.GetPreferredValues(label.text).x) + 2);
+    }
+    private string ScheduleText(TaskView view) => ScheduleText(view, false);
+    private string ScheduleText(TaskView view, bool shortDate)
     {
         if(view.IsHistory && DateTime.TryParse(view.history.completedUtc,out var completed)) return "Completed " + completed.ToLocalTime().ToString("d MMM yyyy HH:mm",System.Globalization.CultureInfo.InvariantCulture);
         if(!view.task.scheduled) return "No schedule";
@@ -475,7 +663,7 @@ public partial class TaskSystemUI : MonoBehaviour
             if (next.Value > Service.LocalNow.Date) prefix = next.Value == date ? "Starts " : "Next ";
             date = next.Value;
         }
-        return prefix + date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        return (shortDate ? "" : prefix) + date.ToString(shortDate ? "d MMM" : "d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
     }
     public void SelectTask(string key) {
         if(!CommitQuickAdd(false,()=>SelectTask(key)) || !PrepareToDiscardDraft(()=>SelectTask(key))) return;
@@ -563,6 +751,11 @@ public partial class TaskSystemUI : MonoBehaviour
         if(quickInput) { quickInput.Select(); quickInput.ActivateInputField(); return; }
         if(!PrepareToDiscardDraft(BeginAdd)) return;
         CancelDraft();
+        if ((PhoneListActive || (Application.platform == RuntimePlatform.Android && compactTaskLayout)) && !TutorialOwnsInput)
+        {
+            OpenDraft(NewQuickDraft(), Array.Empty<string>(), "Add Task");
+            return;
+        }
         quickDraft=NewQuickDraft();
         var row=Instantiate(inlineTaskTemplate,listContent); row.name="QuickAddTask"; row.SetActive(true);
         TaskUIBuilder.Height(row.GetComponent<RectTransform>(),80); TaskUIBuilder.Flex(row.transform);
@@ -573,10 +766,18 @@ public partial class TaskSystemUI : MonoBehaviour
         quickInput.SetTextWithoutNotify("");
         RefreshQuickSchedule();
         row.transform.Find("Title/SecondRow/Tags").gameObject.SetActive(false);
+        if (PhoneListActive) LayoutPhoneQuickAdd(MobileDesignTokens.Units(listContent));
         quickInput.onSubmit.RemoveAllListeners(); quickInput.onDeselect.RemoveAllListeners();
         quickInput.onValueChanged.AddListener(UpdateQuickSaveButton);
-        quickInput.onSubmit.AddListener(_=>SubmitQuickTask());
-        TaskContextTarget.Bind(quickInput.gameObject, OpenQuickAddContext);
+        // Some Android keyboards report Done when Back just hides the IME.
+        // In the phone guide, keep the draft until the highlighted Save tap.
+        bool guide = PhoneListActive && TutorialOwnsInput;
+        if (guide) quickInput.restoreOriginalTextOnEscape = false;
+        quickInput.onSubmit.AddListener(_ =>
+        {
+            if (quickInput && (!guide || quickInput.touchScreenKeyboard == null)) SubmitQuickTask();
+        });
+        if (!PhoneListActive) TaskContextTarget.Bind(quickInput.gameObject, OpenQuickAddContext);
         if (quickSaveButton) quickSaveButton.onClick.AddListener(SubmitQuickTask);
         UpdateQuickSaveButton(quickInput.text);
         quickInput.onDeselect.AddListener(_=> {
@@ -590,6 +791,32 @@ public partial class TaskSystemUI : MonoBehaviour
             }
         });
         Refresh(); quickInput.Select(); quickInput.ActivateInputField();
+    }
+    private void LayoutPhoneQuickAdd(float unit)
+    {
+        var row = (RectTransform)quickInput.transform.parent;
+        row.Find("Image").gameObject.SetActive(false);
+        row.Find("Title").gameObject.SetActive(false);
+        TaskUIBuilder.Height(row, 60 * unit);
+        MobileTheme.Surface(row.GetComponent<Image>(), 22 * unit, Color.white);
+        MobileTheme.Pill(quickInput.GetComponent<Image>(), 48 * unit, MobileTheme.Mist);
+        MobileTheme.Pill(quickSaveButton.image, 48 * unit, MobileTheme.Action);
+        var layout = row.GetComponent<HorizontalLayoutGroup>();
+        layout.childControlHeight = true;
+        layout.padding = new RectOffset(6, 6, 6, 6);
+        layout.spacing = 6 * unit;
+        TaskUIBuilder.Flex(quickInput.transform);
+        quickInput.textComponent.fontSize = 16 * unit;
+        if (quickInput.placeholder is TMP_Text hint)
+        {
+            hint.text = "Task name";
+            hint.fontSize = 16 * unit;
+        }
+        var button = (RectTransform)quickSaveButton.transform;
+        var size = TaskUIBuilder.Height(button, 48 * unit);
+        size.minWidth = size.preferredWidth = 72 * unit;
+        size.flexibleWidth = 0;
+        quickSaveButton.GetComponentInChildren<TMP_Text>(true).fontSize = 16 * unit;
     }
     private QuestTask NewQuickDraft() => new QuestTask
     {
@@ -620,8 +847,9 @@ public partial class TaskSystemUI : MonoBehaviour
 
     private bool PointerOverAdd()
     {
-        if(!EventSystem.current) return false;
-        var pointer=new PointerEventData(EventSystem.current) { position=Input.mousePosition };
+        var device = UnityEngine.InputSystem.Pointer.current;
+        if (!EventSystem.current || device == null) return false;
+        var pointer = new PointerEventData(EventSystem.current) { position = device.position.ReadValue() };
         var hits=new List<RaycastResult>(); EventSystem.current.RaycastAll(pointer,hits);
         if(hits.Count==0) return false;
         for(var t=hits[0].gameObject.transform; t && t!=listContent; t=t.parent)
@@ -655,14 +883,18 @@ public partial class TaskSystemUI : MonoBehaviour
         if(input && input==quickInput) UpdateQuickSaveButton(input.text);
         if(!isActiveAndEnabled || input!=quickInput) return saved;
         if(!saved) { pendingRefresh=false; refocusQuick=continueAdding; Notify(Service.LastError,true); return false; }
-        SelectedKey=id;
-        if(continueAdding) {
+        // Keep the saved row in sight for the next tutorial step on a single-pane screen.
+        SelectedKey = PhoneListActive ? null : id;
+        if(continueAdding && !PhoneListActive) {
             quickDraft=NewQuickDraft(); quickInput.SetTextWithoutNotify("");
             RefreshQuickSchedule();
             UpdateQuickSaveButton(quickInput.text);
             pendingRefresh=true; refocusQuick=true;
         } else CancelQuickAdd();
-        Notify("Task saved."); afterSaved?.Invoke(); return true;
+        // The phone guide confirms the save beside the row. A second notice
+        // would cover that same row on a short landscape screen.
+        if (!PhoneListActive || !TutorialOwnsInput) Notify("Task saved.");
+        afterSaved?.Invoke(); return true;
     }
     public void CancelQuickAdd()
     {
@@ -703,6 +935,11 @@ public partial class TaskSystemUI : MonoBehaviour
         if (calendar && calendar.Active) calendar.FollowSaved(draft, id);
         Refresh(); Notify("Task saved.");
     }
+    private void RequestCancelDraft()
+    {
+        if (!MobileMainNavigation.UseAdaptiveLayout || PrepareToDiscardDraft(null)) CancelDraft();
+    }
+
     public void CancelDraft()
     {
         CloseTaskContext(); StopContextFocus();
@@ -717,6 +954,25 @@ public partial class TaskSystemUI : MonoBehaviour
         return Service.QuerySnapshot(data,TaskTab.Todo,text,difficulty,tags)
             .Concat(Service.QuerySnapshot(data,TaskTab.Daily,text,difficulty,tags).Where(view => !view.Completed)).ToList();
     }
+    internal void DismissListNotice()
+    {
+        if (resultNotice && resultNotice.gameObject.activeSelf) resultNotice.Dismiss();
+    }
+
+    private void EmptyAction(bool filtered)
+    {
+        if (!filtered)
+        {
+            if (CurrentTab == TaskTab.History) SelectTab(TaskTab.Today);
+            else BeginAdd();
+            return;
+        }
+        difficultyFilter = null;
+        tagFilters.Clear();
+        phoneControls.ClearSearch();
+        Refresh();
+    }
+
     private void RenderDateGroups()
     {
         foreach(var group in visible.GroupBy(view => TaskDateGroups.Classify(view.task,Service.LocalNow)).OrderBy(group => group.Key))
@@ -742,7 +998,9 @@ public partial class TaskSystemUI : MonoBehaviour
     private void RenderTagHeading(string id,string caption,int count,string colorHex=null)
     {
         rowGroup = id;
-        rows.Add("heading/"+id, "heading", 42, () => {
+        float units = PhoneListActive ? MobileDesignTokens.Units(listContent) : 0;
+        float height = units > 0 ? 34 * units : 42;
+        rows.Add("heading/"+id, "heading", height, () => {
             var header=ui.Row(listContent,"Group heading",42,10);
             var source=detailsRoot.Find("ScrollRect/Content/Tags/Title/Icon");
             var icon=Instantiate(source.gameObject,header); icon.SetActive(true);
@@ -755,7 +1013,18 @@ public partial class TaskSystemUI : MonoBehaviour
             header.name="TagGroup_"+id;
             var icon=header.transform.GetChild(0).GetComponent<Image>();
             icon.color=colorHex!=null ? TagColors.Background(colorHex) : detailsRoot.Find("ScrollRect/Content/Tags/Title/Icon").GetComponent<Image>().color;
-            header.GetComponentInChildren<TMP_Text>().text=caption+" ("+count+")";
+            var label = header.GetComponentInChildren<TMP_Text>();
+            label.text=caption+" ("+count+")";
+            if (units > 0)
+            {
+                TaskUIBuilder.Height((RectTransform)header.transform, height);
+                var size = TaskUIBuilder.Height(icon.rectTransform, 17 * units);
+                size.minWidth = size.preferredWidth = 17 * units;
+                TaskUIBuilder.Height(label.rectTransform, 24 * units);
+                label.fontSize = 15 * units;
+                label.textWrappingMode = TextWrappingModes.NoWrap;
+                label.overflowMode = TextOverflowModes.Ellipsis;
+            }
         });
     }
     private void ShowFilters()

@@ -53,6 +53,7 @@ public sealed class LeaderboardPlayerUI : MonoBehaviour, IPointerClickHandler
         CharacterEquipmentAura.SelectEquipment(player.weaponId, player.bodyId, player.headId, out int auraTier, out int auraPieces);
         characterPreview.SetRemoteEquipment(auraTier, auraPieces);
         gameObject.SetActive(true); transform.SetAsLastSibling(); close.Select();
+        MobilePopupLayout.Apply(card);
         for(int i=0;i<3;i++)if(equipmentEffects!=null&&i<equipmentEffects.Length&&equipmentEffects[i]){
             if(EquipmentRules.Find(player.EquipmentId((EquipmentSlot)i))?.Tier==3)equipmentEffects[i].Play();
             else equipmentEffects[i].Stop();
@@ -112,12 +113,12 @@ public sealed class LeaderboardPlayerUI : MonoBehaviour, IPointerClickHandler
     }
     void Update()
     {
-        if (Input.GetKeyDown(KeyCode.Escape)) Close();
-        else if (Input.GetKeyDown(KeyCode.Tab) && EventSystem.current)
+        if (UiInput.BackPressed) Close();
+        else if (UiInput.TabPressed && EventSystem.current)
         {
             var selected = EventSystem.current.currentSelectedGameObject;
             int index = Array.FindIndex(informationControls, b => b.gameObject == selected);
-            int direction = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? -1 : 1;
+            int direction = UiInput.ShiftHeld ? -1 : 1;
             informationControls[(index + direction + informationControls.Length) % informationControls.Length].Select();
         }
     }

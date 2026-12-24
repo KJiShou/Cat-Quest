@@ -74,6 +74,8 @@ public static class ButtonPagesVerification
         var mesh=g.canvasRenderer.GetMesh();return mesh?mesh.vertices:Array.Empty<Vector3>();
     }
     static void Check(string context,string state,List<Sample> samples){
+        // The feedback state advances in Update. Compare against meshes rendered for that state.
+        Canvas.ForceUpdateCanvases();
         foreach(var sample in samples){var g=sample.graphic;if(!g||!g.isActiveAndEnabled)continue;var vertices=Vertices(g);if(vertices.Length!=sample.vertices.Length)continue;
             var owners=g.GetComponentsInParent<JuicyButton>().Where(x=>x.isActiveAndEnabled).ToArray();
             if(owners.Any(x=>x.visual))continue;
@@ -173,6 +175,7 @@ public static class ButtonPagesVerification
             var feedback=buttons.Select(b=>b.GetComponent<JuicyButton>()).Where(x=>x && x.isActiveAndEnabled).ToArray();checkedButtons+=buttons.Length;
             foreach(var f in feedback){f.OnPointerExit(new PointerEventData(EventSystem.current));f.OnDeselect(new BaseEventData(EventSystem.current));}yield return .6;
             var graphics=buttons.SelectMany(b=>b.GetComponentsInChildren<Graphic>()).Distinct().ToArray();
+            Canvas.ForceUpdateCanvases();
             var samples=graphics.Select(g=>new Sample{graphic=g,vertices=Vertices(g)}).ToList();
             foreach(var f in feedback)f.OnPointerEnter(new PointerEventData(EventSystem.current));yield return .5;
             Check(context.name,"hover",samples);capture.Begin(Path.GetFullPath(Folder+"/"+context.name+"-hover.png"));yield return .2;

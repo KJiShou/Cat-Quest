@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 09768d31df8ca3340b7fa88b75311194, type: 3}
+  m_Name: MobileTheme
+  m_EditorClassIdentifier: Assembly-CSharp::MobileTheme
+  softFrame: {fileID: 21300000, guid: 0a9d11f27a22e4652b713dfcb3c1f0e9, type: 3}
+  oval: {fileID: 21300000, guid: 396c9d41e2c314696a9156b6c50c5034, type: 3}
+  roundButton: {fileID: 21300000, guid: 21a720df3e95d4e9cbf40d621813f806, type: 3}
+  disc: {fileID: 21300000, guid: aa5c3f19bd2f14b32ba1992e4e83d1de, type: 3}
+  ring: {fileID: 21300000, guid: fccc15eb5853d49bcb05a07ece679f52, type: 3}
+  checkOff: {fileID: 21300000, guid: 4f3315a76f3a040f8b1160c2a4657c2a, type: 3}
+  checkOn: {fileID: 21300000, guid: b2dc43d9d64d84fbe985d4867cbf6fbb, type: 3}

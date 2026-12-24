@@ -138,7 +138,7 @@ internal sealed class TaskListViewport
     {
         string suffix = "/" + id;
         foreach (var entry in entries) {
-            if (entry.kind != "task" || !entry.key.EndsWith(suffix, StringComparison.Ordinal)) continue;
+            if ((entry.kind != "task" && entry.kind != "phoneTask") || !entry.key.EndsWith(suffix, StringComparison.Ordinal)) continue;
             if (visible.TryGetValue(entry.key,out var current)) return current;
             var scroll = content.GetComponentInParent<ScrollRect>();
             if (!scroll || !layout) break;

@@ -72,6 +72,7 @@ public sealed class FocusCancelConfirmation : MonoBehaviour
         dismissOnConfirm=dismissAfterConfirm;
         previousSelection=EventSystem.current?EventSystem.current.currentSelectedGameObject:null;
         gameObject.SetActive(true);transform.SetAsLastSibling();
+        MobilePopupLayout.Apply(card, preferredWidth: 340);
         if(EventSystem.current)EventSystem.current.SetSelectedGameObject(keepFocusing.gameObject);
     }
     public void Confirm()
@@ -111,6 +112,18 @@ public sealed class FocusCancelConfirmation : MonoBehaviour
         var available=((RectTransform)transform).rect.size;
         if(available==lastSize)return;
         lastSize=available;
+        if (MobileMainNavigation.UseAdaptiveLayout)
+        {
+            MobilePopupLayout.Apply(card, preferredWidth: 340);
+            float u = MobileDesignTokens.Units(card) / card.localScale.x;
+            foreach (var button in new[] { confirm, keepFocusing })
+            {
+                MobileTheme.Pill(button.image, ((RectTransform)button.transform).rect.height,
+                    button == confirm ? MobileTheme.Danger : MobileTheme.Action);
+                MobileDesignTokens.MinimumHitArea(button.targetGraphic, 48 * u, 10 * u);
+            }
+            return;
+        }
         float scale=Mathf.Min(1,available.x*.9f/card.rect.width,available.y*.85f/card.rect.height);
         card.localScale=Vector3.one*scale;
         heading.fontSize=Mathf.Max(36,14/Mathf.Max(.1f,scale));info.fontSize=Mathf.Max(28,11/Mathf.Max(.1f,scale));

@@ -52,11 +52,22 @@ public sealed class EquipmentInventoryUI : MonoBehaviour
     {
         // Stable squares and four visible rows; added equipment increases scroll extent.
         var viewport=scroll?scroll.viewport:backpack;
-        float side=Mathf.Max(0,Mathf.Min(viewport.rect.width/(Columns+(Columns-1)*.15f),viewport.rect.height/4.45f));
+        float units = Application.IsPlaying(gameObject) ? MobileDesignTokens.Units(viewport) : 0;
+        if (units > 0 && grid.constraint == GridLayoutGroup.Constraint.FixedColumnCount)
+        {
+            int maxColumns = MobileDesignTokens.IsPortrait ? 3 : 4;
+            float usableWidth = viewport.rect.width / units;
+            grid.constraintCount = Mathf.Clamp(Mathf.FloorToInt((usableWidth + 8) / 80), 2, maxColumns);
+        }
+        float spacingRatio = units > 0 ? 0.18f : 0.15f;
+        float side=Mathf.Max(0,Mathf.Min(viewport.rect.width/(Columns+(Columns-1)*spacingRatio),viewport.rect.height/4.45f));
+        if (units > 0)
+            side = Mathf.Max(side, Mathf.Min(viewport.rect.width / (Columns + (Columns - 1) * spacingRatio),
+                MobileDesignTokens.InventoryCellSize * units));
         grid.cellSize=Vector2.one*side;
-        grid.spacing=Vector2.one*(side*.15f);
+        grid.spacing=Vector2.one*(side*spacingRatio);
         if(scroll){
-            float height=Mathf.Max(viewport.rect.height,side*(visibleRows+(visibleRows-1)*.15f));
+            float height=Mathf.Max(viewport.rect.height,side*(visibleRows+(visibleRows-1)*spacingRatio));
             if(Mathf.Abs(backpack.rect.height-height)>.1f)backpack.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,height);
             var selected=EventSystem.current?EventSystem.current.currentSelectedGameObject:null;
             if(Application.IsPlaying(gameObject)&&selected&&selected!=lastSelection&&selected.activeInHierarchy&&selected.transform.IsChildOf(backpack)){

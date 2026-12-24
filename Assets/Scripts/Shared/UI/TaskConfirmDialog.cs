@@ -13,11 +13,13 @@ public sealed class TaskConfirmDialog
     private readonly TaskDialogKeyboard keyboard;
     private readonly Button closeButton;
     private readonly NotificationReveal noticeReveal;
+    private readonly RectTransform card;
     public TaskConfirmDialog(GameObject template, Transform canvas, TMP_FontAsset font)
     {
         Root=UnityEngine.Object.Instantiate(template,canvas); Root.name="TaskConfirmDialog";
         TaskUIBuilder.Stretch(Root.GetComponent<RectTransform>());
         var popup=Root.transform.Find("Popup").GetComponent<RectTransform>();
+        card = popup;
         popup.anchorMin=popup.anchorMax=popup.pivot=new Vector2(.5f,.5f);
         popup.anchoredPosition=Vector2.zero; popup.sizeDelta=new Vector2(640,350); popup.localScale=Vector3.one;
         popup.Find("InputField_UserName").gameObject.SetActive(false);
@@ -51,6 +53,31 @@ public sealed class TaskConfirmDialog
         outside.onClick.RemoveAllListeners(); outside.onClick.AddListener(Close);
         outside.navigation=new Navigation { mode=Navigation.Mode.None };
         noticeReveal=popup.GetComponent<NotificationReveal>();
+        if (MobileMainNavigation.UseAdaptiveLayout)
+        {
+            popup.sizeDelta = new Vector2(640, 448);
+            frame.gameObject.SetActive(false);
+            MobileTheme.Surface(popup.GetComponent<Image>(), 54, Color.white);
+            MobileTheme.Lift(popup.GetComponent<Image>(), 6);
+            MobilePopupLayout.Place(heading.transform, 68, 26, 500, 70);
+            MobilePopupLayout.FitText(heading, 40, 32);
+            heading.color = TaskUIBuilder.Ink;
+            MobilePopupLayout.Place(message.transform, 38, 102, 564, 184);
+            MobilePopupLayout.FitText(message, 32, 26);
+            message.color = TaskUIBuilder.ScheduleInk;
+            MobilePopupLayout.Place(close.transform, 548, 14, 76, 76);
+            MobileTheme.Circle(close.image, MobileTheme.Mist);
+            icon.sizeDelta = Vector2.one * 34;
+            foreach (var button in new[] { confirm, cancel })
+            {
+                MobilePopupLayout.Place(button.transform, button == confirm ? 328 : 30, 310, 282, 106);
+                MobileTheme.Pill(button.image, 106, MobileTheme.Mist);
+                var caption = button.GetComponentInChildren<TMP_Text>(true);
+                caption.color = TaskUIBuilder.Ink;
+                MobilePopupLayout.FitText(caption, 34, 27);
+            }
+            dim.color = new Color32(10, 32, 67, 114);
+        }
         if(noticeReveal)noticeReveal.CaptureLayout();
         Root.SetActive(false);
         keyboard=Root.AddComponent<TaskDialogKeyboard>();
@@ -71,6 +98,14 @@ public sealed class TaskConfirmDialog
         cancel.gameObject.SetActive(true); confirm.GetComponentInChildren<TMP_Text>(true).text=confirmLabel;
         cancel.GetComponentInChildren<TMP_Text>(true).text=cancelLabel;
         accepted=onConfirm; heading.text=title; message.text=body; Root.SetActive(true); Root.transform.SetAsLastSibling();
+        if (MobileMainNavigation.UseAdaptiveLayout)
+        {
+            MobilePopupLayout.Place(confirm.transform, onConfirm == null ? 179 : 328, 310, 282, 106);
+            bool destructive = confirmLabel == "Delete" || confirmLabel == "Discard";
+            confirm.image.color = destructive ? MobileTheme.Danger : MobileTheme.Action;
+            confirm.GetComponentInChildren<TMP_Text>(true).color = destructive ? MobileTheme.DangerInk : TaskUIBuilder.Ink;
+            MobilePopupLayout.Apply(card, preferredWidth: 340);
+        }
         keyboard.Open(new[]{cancel,confirm,closeButton},Close);
     }
     public void ShowNotice(string title,string body)
