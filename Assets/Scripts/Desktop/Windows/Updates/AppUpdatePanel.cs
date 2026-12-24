@@ -18,6 +18,14 @@ public sealed class AppUpdatePanel : MonoBehaviour
     public bool OwnsInput => IsOpen || dismissedFrame == Time.frameCount;
     void Awake()
     {
+        if (Application.platform == RuntimePlatform.Android)
+        {
+            popup.SetActive(false);
+            entry.gameObject.SetActive(true);
+            entry.gameObject.AddComponent<AndroidUpdateButton>().Bind(entry, entryLabel);
+            enabled = false;
+            return;
+        }
         if (!AppPlatform.DesktopUpdates) {
             entry.gameObject.SetActive(false); popup.SetActive(false); enabled = false; return;
         }

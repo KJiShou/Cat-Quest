@@ -38,7 +38,9 @@ public sealed class SettingsPortraitLayout : MonoBehaviour
             {
                 rows[i] = card.Find(Rows[i]) as RectTransform;
                 if (rows[i] && Rows[i] is "AI" or "Alarm_Group(Clone)" or "ImportBackup"
-                    or "ExportBackup" or "AppUpdates" or "DashboardRanking")
+                    or "ExportBackup" or "DashboardRanking")
+                    rows[i].gameObject.SetActive(false);
+                if (rows[i] && Rows[i] == "AppUpdates" && Application.platform != RuntimePlatform.Android)
                     rows[i].gameObject.SetActive(false);
                 if (rows[i] && Rows[i] == "Account")
                     rows[i].GetComponentInChildren<TMP_Text>(true).text = "Edit name";
@@ -262,7 +264,7 @@ public sealed class SettingsPortraitLayout : MonoBehaviour
             else
                 TaskUIBuilder.Height(row, 56 * units);
             if (row.name.EndsWith("_Group(Clone)")) LayoutAudioRow(row, units);
-            if (row.name is "TagManage" or "Account" or "CloudSync" or "SignOut")
+            if (row.name is "TagManage" or "Account" or "CloudSync" or "SignOut" or "AppUpdates")
             {
                 Color color = row.name == "CloudSync" ? MobileTheme.Action :
                     row.name == "SignOut" ? MobileTheme.Mist : MobileTheme.Sky;
