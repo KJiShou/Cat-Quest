@@ -45,10 +45,22 @@ public static class MailboxVerification
                     ? Task.FromException<string>(new IOException("Offline fixture"))
                     : Task.FromResult(published);
                 play = Flatten(RunPlay());
+                new GameObject("Mailbox verification").AddComponent<UpdateVerificationTick>().advance = Advance;
                 next = EditorApplication.timeSinceStartup + .2;
             }
             if (state == PlayModeStateChange.EnteredEditMode) Restore();
         };
+    }
+
+    static void Advance()
+    {
+        if (play == null || EditorApplication.timeSinceStartup < next) return;
+        try
+        {
+            if (!play.MoveNext()) { Finish("PASS"); return; }
+            next = EditorApplication.timeSinceStartup + Convert.ToDouble(play.Current);
+        }
+        catch (Exception error) { Finish("FAIL: " + error); }
     }
 
     static void Poll()
@@ -59,12 +71,7 @@ public static class MailboxVerification
             if (DateTime.UtcNow.Ticks > long.Parse(SessionState.GetString(Key + ".deadline", "0")))
             { Finish("FAIL: timeout"); return; }
             if (!EditorApplication.isPlaying || play == null || EditorApplication.timeSinceStartup < next) return;
-            try
-            {
-                if (!play.MoveNext()) { Finish("PASS"); return; }
-                next = EditorApplication.timeSinceStartup + Convert.ToDouble(play.Current);
-            }
-            catch (Exception error) { Finish("FAIL: " + error); }
+            EditorApplication.QueuePlayerLoopUpdate();
             return;
         }
         if (EditorApplication.isPlayingOrWillChangePlaymode) return;
@@ -206,7 +213,7 @@ public static class MailboxVerification
                 expander.isOn = expanded;
                 yield return .35;
                 string suffix = size.x + "x" + size.y + (expanded ? "-expanded" : "-collapsed");
-                Check(Screen.width == size.x && Screen.height == size.y, "Actual render size " + suffix);
+                Check(Screen.width == size.x && Screen.height == size.y, $"Actual render size {suffix} ({Screen.width}x{Screen.height})");
                 if ((size.x == 1920 || size.x == 1024) && expanded)
                 {
                     entrySlot.SetActive(false);
@@ -371,4 +378,13 @@ public static class MailboxVerification
         @"{""format"":1,""letters"":[{""id"":""mailbox-play-check"",""title"":""A parcel for your next quest"",
             ""body"":""Thanks for playing Cat Quest! Here are some supplies for your next adventure."",
             ""publishedUtc"":""2020-01-01T00:00:00Z"",""fishCoins"":45,""experience"":25,""bossTickets"":1}]}";
+}
+
+
+// EditorApplication.update can report the Scene view dimensions on macOS.
+// Run pointer and pixel checks in the player loop with the actual game viewport.
+public sealed class UpdateVerificationTick : MonoBehaviour
+{
+    internal Action advance;
+    void Update() => advance?.Invoke();
 }

@@ -90,7 +90,7 @@ class DesktopRelease(unittest.TestCase):
         for p in tool.PLATFORMS:
             folder = r.folder / p / "assets"
             folder.mkdir(parents=True)
-            package, other = [folder / name for name in r.files[p]]
+            package, other = [folder / name for name in r.files[p][:2]]
             package.write_bytes(b"package")
             record = dict(version=r.version, commit=r.sha, platform=p, draft_id=r.rid)
             if p == "win":
@@ -108,6 +108,12 @@ class DesktopRelease(unittest.TestCase):
                 )
             else:
                 other.write_bytes(b"image")
+                record["bundle_id"] = "test.catquest"
+                signature = "A" * 86 + "=="
+                xml = tool.sparkle.xml(r.version, record["bundle_id"], "Notes", package.name,
+                                       tool.local_file(package), signature)
+                (folder / tool.sparkle.FEED).write_bytes(
+                    xml + f"<!-- sparkle-signatures:\nedSignature: {signature}\nlength: {len(xml)}\n-->".encode())
                 record["notarization"] = {
                     key: dict(status="Accepted", id=str(uuid4())) for key in ("app", "dmg")
                 }
@@ -144,6 +150,21 @@ class DesktopRelease(unittest.TestCase):
         for p in order:
             self.r.upload(p)
         self.r.verify()
+
+    def test_mac_feed_must_match_archive(self):
+        self.both()
+        name = tool.sparkle.FEED
+        original = self.payloads[name]
+        record = json.loads(self.payloads["build-mac.json"])
+        for value in (b"1.5.5", b"test.catquest", b"edSignature", b"sha256", b"length=", b"sparkle-signatures"):
+            with self.subTest(value=value):
+                changed = original.replace(value, b"bad")
+                self.assertNotEqual(changed, original)
+                self.payloads[name] = changed
+                record["files"][name] = dict(sha256=tool.hashlib.sha256(changed).hexdigest(), size=len(changed))
+                self.payloads["build-mac.json"] = json.dumps(record).encode()
+                with self.assertRaises(ValueError):
+                    self.r.verify()
 
     def test_mac_first_then_manual_publish(self):
         self.both(("mac", "win"))

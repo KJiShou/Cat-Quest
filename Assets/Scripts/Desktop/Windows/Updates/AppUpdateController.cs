@@ -28,7 +28,7 @@ public sealed class AppUpdateController : MonoBehaviour
     public static AppUpdateController Ensure()
     {
         if (Instance) return Instance;
-        if (!AppPlatform.WindowsDesktop) return null;
+        if (!AppPlatform.DesktopUpdates) return null;
         if (CompanionProtocol.HasArgument("--companion")) return null;
         var go = new GameObject("App Updates"); DontDestroyOnLoad(go);
         return go.AddComponent<AppUpdateController>();
@@ -55,6 +55,14 @@ public sealed class AppUpdateController : MonoBehaviour
         Set(AppUpdateState.Checking, "Checking for updates...");
         try
         {
+            if (AppPlatform.MacDesktop)
+            {
+                Release = await MacUpdates.Check();
+                if (disposed) return;
+                if (Release == null) Set(AppUpdateState.Current, "You have the latest version.");
+                else Set(AppUpdateState.Available, "Cat Quest " + Release.version + " is available.");
+                return;
+            }
             using (var web = UnityWebRequest.Get(UpdateRules.Feed))
             {
                 request = web; web.timeout = 20; web.redirectLimit = 5;
@@ -84,8 +92,8 @@ public sealed class AppUpdateController : MonoBehaviour
         Set(AppUpdateState.Downloading, "Downloading update...");
         try
         {
-            if (Application.isEditor) throw new IOException("Install updates from the Windows application, not the Unity Editor.");
-            if (!File.Exists(Path.Combine(InstallDirectory, UpdateRules.InventoryName))) throw new IOException("This build is not packaged for updates. Install a release folder first.");
+            if (Application.isEditor) throw new IOException("Install updates from the desktop application, not the Unity Editor.");
+            if (AppPlatform.WindowsDesktop && !File.Exists(Path.Combine(InstallDirectory, UpdateRules.InventoryName))) throw new IOException("This build is not packaged for updates. Install a release folder first.");
             work = Path.Combine(Application.temporaryCachePath, "Updates", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
             string zip = Path.Combine(work, "package.zip");
@@ -111,13 +119,27 @@ public sealed class AppUpdateController : MonoBehaviour
             if (new FileInfo(zip).Length != Release.size || !string.Equals(hash, Release.sha256, StringComparison.OrdinalIgnoreCase)) throw new IOException("Update checksum failed. Download the update again.");
             Progress = 1; Set(AppUpdateState.Ready, "Downloaded and verified. Restart when you are ready.");
         }
-        catch (Exception e) { Set(AppUpdateState.Error, e.Message); }
-        finally { request = null; }
+        catch (Exception e)
+        {
+            Set(AppPlatform.MacDesktop ? AppUpdateState.Available : AppUpdateState.Error, e.Message);
+        }
+        finally
+        {
+            request = null;
+            if (AppPlatform.MacDesktop && State != AppUpdateState.Ready) ClearMacDownload();
+        }
+    }
+    void ClearMacDownload()
+    {
+        if (work == null) return;
+        try { File.Delete(Path.Combine(work, "package.zip")); Directory.Delete(work); }
+        catch (Exception e) { UnityEngine.Debug.LogWarning("Update cache cleanup: " + e.Message); }
+        work = null;
     }
     public void CancelDownload() { if (State == AppUpdateState.Downloading && request != null) { cancelled = true; request.Abort(); } }
     public static string RestartBlockReason()
     {
-        if (Application.isEditor && !DemoProfile.IsActive) return "Updates can only be installed in the Windows application.";
+        if (Application.isEditor && !DemoProfile.IsActive) return "Updates can only be installed in the desktop application.";
         var manager = GameDataManager.Instance;
         if (!manager) return "Wait for Cat Quest to finish starting.";
         if (manager.IsSaveReadOnly) return "Resolve the save warning before restarting to update.";
@@ -156,6 +178,21 @@ public sealed class AppUpdateController : MonoBehaviour
                 if (host.IsRunning) throw new IOException("Pet Widget did not close. Please close it and retry.");
             }
             blocked = RestartBlockReason(); if (blocked != null) throw new IOException(blocked);
+            if (AppPlatform.MacDesktop)
+            {
+                Set(AppUpdateState.Installing, "Verifying update. Approve installation if macOS asks.");
+                await MacUpdates.Prepare(Path.Combine(work, "package.zip"));
+                ClearMacDownload();
+                blocked = RestartBlockReason();
+                if (blocked != null) throw new IOException(blocked);
+                await manager.CloseAndApproveQuitAsync();
+                // Sparkle dispatches the relaunch request asynchronously. Let it
+                // terminate Unity after the installer has accepted that request.
+                MacUpdates.Finish(true);
+                await Task.Delay(5000);
+                if (!disposed) Application.Quit();
+                return;
+            }
             string probe = Path.Combine(InstallDirectory, ".update-write-test-" + Guid.NewGuid().ToString("N"));
             using (File.Create(probe)) { } File.Delete(probe);
             string helper = Path.Combine(work, "CatQuestUpdater.exe");
@@ -183,7 +220,14 @@ public sealed class AppUpdateController : MonoBehaviour
             if (host) host.CancelUpdateShutdown();
             if (preparation != null && !preparation.IsCompleted) _ = ResumeAfterPreparationAsync(manager, preparation);
             else if (manager) manager.ResumeAfterShutdownFailure();
-            Set(AppUpdateState.Ready, "Could not restart: " + e.Message);
+            if (AppPlatform.MacDesktop)
+            {
+                MacUpdates.Finish(false);
+                ClearMacDownload();
+                Release = null;
+                Set(AppUpdateState.Error, "Could not restart: " + e.Message);
+            }
+            else Set(AppUpdateState.Ready, "Could not restart: " + e.Message);
         }
         finally { updater?.Dispose(); }
     }
@@ -234,7 +278,7 @@ public sealed class AppUpdateController : MonoBehaviour
         Set(AppUpdateState.Current, "Demo update applied. Check the Inbox for its gift.");
     }
 #endif
-    void OnDestroy() { disposed = true; request?.Abort(); if (Instance == this) Instance = null; }
+    void OnDestroy() { disposed = true; request?.Abort(); if (AppPlatform.MacDesktop && State == AppUpdateState.Ready) ClearMacDownload(); if (Instance == this) Instance = null; }
     public void PrepareSmokeUpdate(string folder)
     {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD

@@ -118,6 +118,8 @@ public static class SettingsPlayVerification
             run = SessionState.GetBool(Flag + ".backgroundMusic", false) ? RunBackgroundMusic()
                 : SessionState.GetBool(Flag + ".backupRepeat", false) ? RunBackupRepeat() : SessionState.GetBool(Flag + ".mute", false) ? RunMute() : SessionState.GetBool(Flag + ".appUpdates", false) ? AppUpdateVerification.Run(Resolution, Capture, Click) : SessionState.GetBool(Flag + ".quickUX", false) ? RunQuickUX() : SessionState.GetBool(Flag + ".taskDates", false) ? RunTaskDates() : Run();
             run = Flatten(ReadyFlow(Flatten(run))); next = EditorApplication.timeSinceStartup + 2;
+            if (SessionState.GetBool(Flag + ".appUpdates", false))
+                new GameObject("Update panel verification").AddComponent<UpdateVerificationTick>().advance = () => Poll(true);
         }
         if (state == PlayModeStateChange.EnteredEditMode)
         {
@@ -126,7 +128,8 @@ public static class SettingsPlayVerification
         }
     }
 
-    static void Poll()
+    static void Poll() => Poll(false);
+    static void Poll(bool playerLoop)
     {
         if (SessionState.GetBool(Flag, false))
         {
@@ -139,7 +142,8 @@ public static class SettingsPlayVerification
             if (DateTime.UtcNow > DateTime.Parse(SessionState.GetString(Flag + ".deadline", ""), null, DateTimeStyles.RoundtripKind))
             { Finish("FAIL: bounded run timed out at " + context); return; }
             if (EditorApplication.isCompiling || EditorApplication.isUpdating || !EditorApplication.isPlaying || run == null) return;
-            EditorApplication.QueuePlayerLoopUpdate();
+            if (!playerLoop) EditorApplication.QueuePlayerLoopUpdate();
+            if (SessionState.GetBool(Flag + ".appUpdates", false) != playerLoop) return;
             if (EditorApplication.timeSinceStartup < next || (capture && capture.Pending)) return;
             try
             {

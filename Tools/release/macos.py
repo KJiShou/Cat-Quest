@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 
+import sparkle
+
 HERE = Path(__file__).resolve().parent
 APP = "Cat Quest.app"
 
@@ -90,7 +92,7 @@ def disk_image(app, image, work):
     )
 
 
-def package(work, archive, image, version):
+def package(work, archive, image, version, public_key):
     if sys.platform != "darwin":
         raise RuntimeError("Mac packaging requires macOS")
     identity = os.environ["CATQUEST_SIGN_ID"]
@@ -101,6 +103,7 @@ def package(work, archive, image, version):
         raise ValueError("Unexpected Unity version in Info.plist")
     contents = app / "Contents"
     sign = ["codesign", "--force", "--timestamp", "--options", "runtime", "--sign", identity]
+    identifier = sparkle.embed(contents, version, public_key, sign)
     for pattern in ("Frameworks/*.dylib", "PlugIns/*.dylib", "PlugIns/*.bundle", "PlugIns/ARM64/*.bundle"):
         for binary in sorted(contents.glob(pattern)):
             run(*sign, binary)
@@ -124,4 +127,4 @@ def package(work, archive, image, version):
     )
     dmg_result = notarize(image, image, work / "dmg-notary.json")
     verify_packages(archive, image, version)
-    return {"app": app_result, "dmg": dmg_result}
+    return {"app": app_result, "dmg": dmg_result}, identifier

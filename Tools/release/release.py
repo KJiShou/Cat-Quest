@@ -14,6 +14,7 @@ import zipfile
 
 import github_api as gh
 import macos
+import sparkle
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = "catquest-update.json"
@@ -118,7 +119,7 @@ class Release:
         self.tag = "v" + version
         self.files = {
             "win": [f"CatQuest-{version}-win-x64.zip", MANIFEST],
-            "mac": [f"CatQuest-{version}-mac-arm64.zip", f"CatQuest-{version}-mac-arm64.dmg"],
+            "mac": [f"CatQuest-{version}-mac-arm64.zip", f"CatQuest-{version}-mac-arm64.dmg", sparkle.FEED],
         }
         self.folder = ROOT / "Builds" / "Releases" / self.tag / sha
         self.rid = None
@@ -172,6 +173,7 @@ class Release:
         if platform == "mac":
             require(os.environ.get("CATQUEST_SIGN_ID"), "Set CATQUEST_SIGN_ID first")
             require(shutil.which("dmgbuild"), "Activate the dmgbuild virtual environment")
+            public_key = sparkle.public_key()
         expected = (ROOT / "ProjectSettings/ProjectVersion.txt").read_text().splitlines()[0].split()[-1]
         work = self.folder / platform
         require(not work.exists(), f"Reuse upload or move the previous build aside: {work}")
@@ -205,7 +207,7 @@ class Release:
         require((work / "build-result.txt").read_text().startswith("PASS "), "Unity build failed")
         check_source(self.version, self.sha)
         record = {"version": self.version, "commit": self.sha, "draft_id": self.rid, "platform": platform}
-        package, second = [output / n for n in self.files[platform]]
+        package, second = [output / n for n in self.files[platform][:2]]
         if platform == "win":
             note_file = work / "notes.txt"
             note_file.write_bytes(notes.encode("utf-8"))
@@ -226,7 +228,10 @@ class Release:
             )
             check_windows(package, self.version)
         else:
-            record["notarization"] = macos.package(work, package, second, self.version)
+            record["notarization"], record["bundle_id"] = macos.package(work, package, second, self.version, public_key)
+            sparkle.sign_feed(package, self.version, record["bundle_id"], notes, local_file(package))
+            require(sparkle.public_key() == public_key, "Sparkle key changed during packaging")
+            self.validate_feed((output / sparkle.FEED).read_bytes(), record)
         record["files"] = {n: local_file(output / n) for n in self.files[platform]}
         self.validate_record(platform, record, record["files"])
         if platform == "win":
@@ -253,6 +258,11 @@ class Release:
                 require(proof["status"] == "Accepted", f"{target} not notarized")
                 ids.add(UUID(proof["id"]))
             require(len(ids) == 2, "Expected separate Apple submissions")
+
+    def validate_feed(self, data, record):
+        name = self.files["mac"][0]
+        require(bool(record.get("bundle_id")), "Missing Mac bundle identifier")
+        sparkle.validate(data, self.version, name, record["files"][name], record["bundle_id"])
 
     def validate_manifest(self, data, files):
         m = json.loads(data)
@@ -295,7 +305,10 @@ class Release:
         paths = [folder / name for name in self.files[platform]]
         record = folder / record_name(platform)
         files = {p.name: local_file(p) for p in paths}
-        self.validate_record(platform, json.loads(record.read_bytes()), files)
+        metadata = json.loads(record.read_bytes())
+        self.validate_record(platform, metadata, files)
+        if platform == "mac":
+            self.validate_feed((folder / sparkle.FEED).read_bytes(), metadata)
         if platform == "win":
             self.validate_manifest(paths[1].read_bytes(), files)
         self.put(paths + [record])
@@ -309,7 +322,10 @@ class Release:
         )
         files = {n: remote_file(remote[n]) for n in needed}
         for p in PLATFORMS:
-            self.validate_record(p, json.loads(read_small(remote[record_name(p)])), files)
+            metadata = json.loads(read_small(remote[record_name(p)]))
+            self.validate_record(p, metadata, files)
+            if p == "mac":
+                self.validate_feed(read_small(remote[sparkle.FEED]), metadata)
         manifest = read_small(remote[MANIFEST])
         self.validate_manifest(manifest, files)
         sums = "".join(f"{files[n]['sha256']}  {n}\n" for n in sorted(needed)).encode()
@@ -343,7 +359,8 @@ class Release:
         self.resolve(published=True)
         manifest, _, complete = self.verify()
         require(complete, "Missing public checksums")
-        gh.check_public(self.tag, manifest, self.files["mac"] + [self.files["win"][0]])
+        feed = read_small(self.remote()[sparkle.FEED])
+        gh.check_public(self.tag, manifest, self.files["mac"][:2] + [self.files["win"][0]], feed)
         print("Public downloads and Latest feed verified.")
 
 

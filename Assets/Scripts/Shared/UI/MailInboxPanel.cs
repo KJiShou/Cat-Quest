@@ -71,8 +71,8 @@ public sealed class MailInboxPanel : MonoBehaviour
     {
         modal.SetActive(false);
         badge.SetActive(false);
-        entrySlot.SetActive(AppPlatform.WindowsDesktop);
-        if (!AppPlatform.WindowsDesktop && !MobileMainNavigation.UseAdaptiveLayout) { enabled = false; return; }
+        entrySlot.SetActive(AppPlatform.DesktopUpdates);
+        if (!AppPlatform.DesktopUpdates && !MobileMainNavigation.UseAdaptiveLayout) { enabled = false; return; }
         listScroll = rows.GetComponentInParent<ScrollRect>(true);
         actionSprite = action.image.sprite;
         deleteSprite = delete.image.sprite;
@@ -112,14 +112,14 @@ public sealed class MailInboxPanel : MonoBehaviour
 #endif
             if (feed == null && CompanionProtocol.HasArgument("--focus-smoke"))
                 feed = () => Task.Run(() => File.ReadAllText(manager.SavePath + ".mail-test.json"));
-            if (feed == null && (Application.isEditor || AppPlatform.WindowsDesktop))
+            if (feed == null && (Application.isEditor || AppPlatform.DesktopUpdates))
                 feed = () => Task.FromException<string>(new IOException("Mail verification feed is not configured."));
             inbox = new MailInbox(service, manager.SavePath, feed);
 #else
             inbox = new MailInbox(service, manager.SavePath);
 #endif
             await inbox.LoadCacheAsync();
-            if (AppPlatform.WindowsDesktop)
+            if (AppPlatform.DesktopUpdates)
             {
                 var observed = await service.ObserveMailVersionAsync(Application.version);
                 if (!observed.Succeeded) notice = observed.Message;
@@ -329,7 +329,7 @@ public sealed class MailInboxPanel : MonoBehaviour
         if (!this || generation != loadVersion) return;
         if (gifts.Succeeded) current.InsertRange(0, gifts.Value.Select(version => new Entry(version)));
         string installed = updates && DemoProfile.IsActive ? updates.InstalledVersion : Application.version;
-        if (AppPlatform.WindowsDesktop && inbox.Update != null && UpdateRules.IsNewer(inbox.Update.version, installed))
+        if (AppPlatform.DesktopUpdates && inbox.Update != null && UpdateRules.IsNewer(inbox.Update.version, installed))
             current.Insert(0, new Entry(inbox.Update));
         var saved = await service.ReadMailStatesAsync(current.Select(letter => letter.Key));
         if (!this || generation != loadVersion) return;

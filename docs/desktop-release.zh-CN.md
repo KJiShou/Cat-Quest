@@ -43,6 +43,15 @@ python3 -m pip install dmgbuild==1.6.5
 security find-identity -v -p codesigning
 ```
 
+首次发布 Mac 应用内更新时，下载固定版本的 Sparkle SDK，核对下载摘要，并创建专用的 EdDSA 签名密钥。
+
+```sh
+SDK=$(python3 Tools/release/sparkle.py)
+"$SDK/bin/generate_keys" --account CatQuest-Sparkle
+```
+
+私钥留在发布机的登录钥匙串中。按 [Sparkle 密钥说明](https://sparkle-project.org/documentation/#2-set-up-your-private-key) 将备份保存到仓库外的加密存储，换机时导入同一密钥。不要把私钥放入应用、构建记录或 Git。后续构建自动读取公钥。请勿重新生成密钥，否则旧版可能无法验证更新。
+
 在钥匙串已有 `CatQuest-Notarization` 时直接复用。新电脑可执行下面的命令，在 Apple 提示时输入 App 专用密码。不要将密码写到命令行。
 
 ```sh
@@ -60,7 +69,7 @@ python3 Tools/release/release.py build mac
 python3 Tools/release/release.py upload mac
 ```
 
-Mac 脚本向 Apple 提交两次公证。先签名并公证应用，再用附带票据的应用生成 ZIP 和 DMG。DMG 独立签名、公证。上传前检查 Gatekeeper、票据、ARM64 架构、版本、Applications 链接和两个包中的应用内容。上传 Mac ZIP、DMG 和 `build-mac.json`。构建记录仅含版本、提交、草稿 ID、平台、附件哈希与大小、Apple 受理结果及提交 ID。发布端核对记录与 GitHub 的摘要，实际签名和票据检查由 Mac 完成。
+Mac 脚本向 Apple 提交两次公证。先签名并公证应用，再用附带票据的应用生成 ZIP 和 DMG。DMG 独立签名、公证。上传前检查 Gatekeeper、票据、ARM64 架构、版本、Applications 链接和两个包中的应用内容。用 Sparkle 对最终 ZIP 和 `appcast.xml` 分别签名并验证，签名后不可修改附件。上传 Mac ZIP、DMG、`appcast.xml` 和 `build-mac.json`。构建记录仅含应用标识、版本、提交、草稿 ID、平台、附件哈希与大小、Apple 受理结果及提交 ID。发布端核对记录与 GitHub 的摘要，实际签名和票据检查由 Mac 完成。
 
 ## 3. 复核并手动公开
 
@@ -71,7 +80,7 @@ python3 Tools/release/release.py verify
 python3 Tools/release/release.py publish
 ```
 
-`verify` 只读。两端的提交、版本、草稿 ID、文件名、大小、SHA-256、Windows 更新地址和两次 Apple 公证记录必须匹配。只接受上述六个附件，以及脚本生成的可选 `SHA256SUMS.txt`。额外附件也会阻止发布。
+`verify` 只读。两端的提交、版本、草稿 ID、文件名、大小、SHA-256、Windows 更新地址、Mac 清单的版本与 ZIP 地址及摘要、两次 Apple 公证记录必须匹配。只接受上述七个附件，以及脚本生成的可选 `SHA256SUMS.txt`。额外附件也会阻止发布。
 
 `publish` 要求键入完整标签（如 `v1.5.5`），再次校验附件，写入校验和文件，最后将草稿公开并设为 Latest。由一位发布人完成，确认期间请勿手动编辑草稿或同时发布其他版本。直接在 GitHub 网页点击发布会绕过脚本检查。
 
@@ -83,3 +92,10 @@ python3 Tools/release/release.py publish
 - **同名冲突、摘要缺失或上传状态异常**。脚本不会删除、覆盖或自动选取草稿。由发布人核对草稿 ID 和本地原件，查明原因后再处理冲突。不要把不同批次的签名文件拼在一起。
 - **构建失败**。查看对应目录的 unity.log、build-result.txt 和 Apple 返回的 JSON。先将原工作目录移到安全位置，再用空目录重新构建。若已经成功构建，只需重试上传。
 - **本地演练**。运行 `python3 -m unittest discover -s Tools/tests`。测试使用模拟 GitHub 与测试文件，不创建线上草稿或标签。真机签名、公证和 Windows 更新验证仍应在实际发版时执行。
+
+
+## Mac 升级验证
+
+首次从旧版升级，手动将带 Sparkle 的应用拖入「应用程序」并从那里运行。普通 Unity 导出的应用没有打包更新器，只能用作开发测试。正式版本通过 GitHub Releases 的 `latest/download/appcast.xml` 检查更新。安装时 Unity 仅在回环地址临时提供已下载的 ZIP，Sparkle 验签后解压。用户取消授权时应能继续使用旧版。
+
+使用隔离的 macOS 测试账户和两个递增版本，分别验证普通可写安装和需管理员授权的安装。先检查信箱、设置显示同一版本，关闭面板再打开应保留下载进度。模拟断网、损坏包、授权取消、存档只读、专注及战斗状态，确认不会误装或中断活动。成功重启后核对存档、桌宠、过期通知和礼包领取记录。发布后从上一正式版本复测，并运行 `check-public` 确认两个匿名更新入口。

@@ -10,6 +10,7 @@ public static class AppPlatform
         || (Application.platform == RuntimePlatform.WindowsEditor && !MobileMainNavigation.UseAdaptiveLayout);
     public static bool MacDesktop => Application.platform == RuntimePlatform.OSXPlayer
         || (Application.platform == RuntimePlatform.OSXEditor && !MobileMainNavigation.UseAdaptiveLayout);
+    public static bool DesktopUpdates => WindowsDesktop || MacDesktop;
     public static bool SupportsPetWidget => WindowsDesktop || MacDesktop;
     public static bool Browser => Application.platform == RuntimePlatform.WebGLPlayer;
     public const string DesktopMessage = "Available in the Windows desktop version. Local tasks and progress remain available.";

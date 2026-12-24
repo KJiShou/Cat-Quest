@@ -48,8 +48,8 @@ public static class AppUpdateVerification
             capture("updates-current-"+size.x);yield return .2;
             var vendor=UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Packages/UI/Layer Lab/GUI Pro-SimpleCasual/Prefabs/Prefabs_DemoScene_Panels/Light/Popup_Update.prefab"),settings.transform.parent);
             vendor.transform.SetAsLastSibling();yield return .2;capture("updates-reference-"+size.x);yield return .2;UnityEngine.Object.Destroy(vendor);
-            typeof(AppUpdateController).GetProperty("Release").SetValue(controller,new ReleaseManifest{version="1.3",size=120*1048576,notes="A calmer workspace for your next quest.\n\n• Improvements to Focus and Pet Widget\n• Small fixes and polish\n\nYour tasks, equipment and progress stay with you."});
-            State(controller,AppUpdateState.Available,"Cat Quest 1.3 is available.");yield return .2;
+            typeof(AppUpdateController).GetProperty("Release").SetValue(controller,new ReleaseManifest{version="9.1.0",url=UpdateRules.Repository+"/releases/download/v9.1.0/test.zip",sha256=new string('a',64),size=120*1048576,notes="A calmer workspace for your next quest.\n\n• Improvements to Focus and Pet Widget\n• Small fixes and polish\n\nYour tasks, equipment and progress stay with you."});
+            State(controller,AppUpdateState.Available,"Cat Quest 9.1.0 is available.");yield return .2;
             capture("updates-available-"+size.x);yield return .2;
             foreach(var text in panel.popup.GetComponentsInChildren<TMP_Text>()) {text.ForceMeshUpdate();Check(!text.isTextOverflowing,"Update text overflow: "+text.name);}
             var feedback=panel.primary.GetComponent<JuicyButton>();Check(feedback,"Shared button feedback missing");
@@ -93,7 +93,7 @@ public static class AppUpdateVerification
             State(controller,AppUpdateState.Ready,"Downloaded and verified.");yield return .2;Check(!panel.primary.interactable,"Editor update install should be disabled");capture("updates-ready-"+size.x);yield return .2;
             State(controller,AppUpdateState.Error,"Download failed. Your installed version has not changed. Try again.");yield return .2;capture("updates-error-"+size.x);yield return .2;
             State(controller,AppUpdateState.Installing,"Preparing to restart...");panel.Dismiss();Check(panel.IsOpen && !panel.close.interactable,"Installing modal can be dismissed");
-            State(controller,AppUpdateState.Current,"You have the latest version.");click(panel.close);Check(!panel.IsOpen && EventSystem.current.currentSelectedGameObject==panel.entry.gameObject,"Close did not restore focus");
+            State(controller,AppUpdateState.Current,"You have the latest version.");yield return .25;click(panel.close);Check(!panel.IsOpen && EventSystem.current.currentSelectedGameObject==panel.entry.gameObject,"Close did not restore focus");
             settings.Close();yield return .2;
         }
     }
