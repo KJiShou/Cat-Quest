@@ -27,8 +27,8 @@ svg{width:27px;fill:currentColor}
 small,.note,footer{font:bold 13px "Segoe UI",sans-serif}
 .note{margin-top:21px}
 .note a,footer a{text-decoration:underline}
-.art{width:42%;aspect-ratio:1/1.04;overflow:hidden;transform:rotate(3deg);border:10px solid white;outline:3px solid;border-radius:16% 24% 16% 24%;position:relative}
-.art img{width:100%;position:absolute;top:-30.8%}
+.art{width:42%;aspect-ratio:1/1.01;overflow:hidden;transform:rotate(3deg);border:10px solid white;outline:3px solid;border-radius:16% 24% 16% 24%;position:relative}
+.art img{width:100%;position:absolute;left:0;top:0;transform:translateY(-21.4%)}
 #game{text-align:center;background:#fffae9;padding:42px 4% 26px;position:relative}
 #game:before{content:"";position:absolute;inset:-34px 0 auto;height:35px;background:radial-gradient(ellipse at bottom,#fffae9 69%,transparent 71%) 0 0/80px 100%}
 #game h2:before,#game h2:after{content:"✦";color:#ffac24;margin:0 .4em}
@@ -57,3 +57,4 @@ small{font-size:10px}
 #game h2{font-size:21px}
 }
 @media(max-width:380px){nav a:nth-child(2){display:none}}
+
